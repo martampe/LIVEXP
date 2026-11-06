@@ -1,0 +1,21 @@
+{
+  "name": "livehub",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "setup": "npm install && npm --prefix backend/gateway-service install",
+    "dev": "concurrently -k -n api,web -c magenta,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm --prefix backend/gateway-service run dev",
+    "dev:web": "serve frontend/src -l 5500 --no-clipboard",
+    "test": "npm --prefix backend/gateway-service test",
+    "tm:check": "npm --prefix backend/gateway-service run tm:check --",
+    "db:init": "npm --prefix backend/gateway-service run db:init"
+  },
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "concurrently": "^9.2.5",
+    "serve": "^14.2.6"
+  }
+}

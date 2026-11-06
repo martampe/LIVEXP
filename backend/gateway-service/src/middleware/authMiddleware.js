@@ -1,6 +1,5 @@
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'secreto_super_seguro_livehub';
+import config from '../config.js';
 
 export const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -8,12 +7,12 @@ export const authenticateToken = (req, res, next) => {
   const token = authHeader && authHeader.split(' ')[1];
 
   if (!token) {
-    return res.status(401).json({ error: 'Acceso denegado: Token no proporcionado' });
+    return res.status(401).json({ error: 'Access denied: no token provided' });
   }
 
-  jwt.verify(token, JWT_SECRET, (err, user) => {
+  jwt.verify(token, config.jwtSecret, (err, user) => {
     if (err) {
-      return res.status(403).json({ error: 'Token inválido o expirado' });
+      return res.status(403).json({ error: 'Invalid or expired token' });
     }
     req.user = user; // Guarda los datos del token decodificado en la petición
     next();

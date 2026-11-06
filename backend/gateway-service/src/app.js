@@ -1,26 +1,38 @@
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
+import config from './config.js';
+import db from './db/db.js';
 import authRoutes from './route/authRoutes.js';
 
-dotenv.config();
-
+// La app se exporta sin arrancar el servidor para poder testearla (ver server.js).
 const app = express();
-const PORT = process.env.PORT || 3000;
 
-// Middlewares globales
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: config.corsOrigin }));
+app.use(express.json({ limit: '10kb' }));
 
-// Rutas de la API
 app.use('/api/v1/auth', authRoutes);
 
-// Ruta de comprobación
-app.get('/', (req, res) => {
-  res.send('LiveHub Gateway Service funcionando 🚀');
+// Health check (para Docker / AWS / monitorización)
+app.get('/health', async (req, res) => {
+  try {
+    await db.checkConnection();
+    res.json({ status: 'ok', db: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'error', db: 'unreachable' });
+  }
 });
 
-// Iniciar servidor
-app.listen(PORT, () => {
-  console.log(`Servidor Node.js escuchando en http://localhost:${PORT}`);
+app.get('/', (req, res) => {
+  res.send('LiveHub Gateway Service running 🚀');
 });
+
+// JSON mal formado en el body -> 400 en vez de un 500 con HTML
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Request body is not valid JSON' });
+  }
+  console.error(err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+export default app;

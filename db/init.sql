@@ -1,0 +1,52 @@
+-- LiveXP · esquema inicial
+-- Tablas: users, concerts. El resto se añadirán en sus fases.
+-- Es seguro volver a ejecutarlo: todo usa IF NOT EXISTS.
+-- Ejecutar con:  psql -U postgres -d livehub -f db/init.sql
+
+-- gen_random_uuid() viene de serie desde PostgreSQL 13; pgcrypto se deja por compatibilidad.
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- Necesaria para concert_embeddings (fase 5).
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS users (
+    user_id       UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    name          VARCHAR(100) NOT NULL,
+    email         VARCHAR(254) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at    TIMESTAMP    NOT NULL DEFAULT NOW()
+);
+
+-- Conciertos importados de fuentes externas (de momento Ticketmaster).
+-- (source, external_id) identifica el evento en su origen: permite re-sincronizar
+-- sin duplicar (INSERT ... ON CONFLICT DO UPDATE).
+CREATE TABLE IF NOT EXISTS concerts (
+    concert_id       UUID             PRIMARY KEY DEFAULT gen_random_uuid(),
+    source           VARCHAR(30)      NOT NULL DEFAULT 'ticketmaster',
+    external_id      VARCHAR(100)     NOT NULL,
+    name             VARCHAR(300)     NOT NULL,
+    artist           VARCHAR(200),
+    genre            VARCHAR(100),
+    subgenre         VARCHAR(100),
+    -- Fecha/hora local del recinto (lo que se muestra al usuario) y el instante exacto en UTC.
+    start_date       DATE,
+    start_local_time TIME,
+    start_datetime   TIMESTAMPTZ,
+    status           VARCHAR(30),          -- onsale, offsale, cancelled, postponed, rescheduled
+    venue_name       VARCHAR(200),
+    address          VARCHAR(300),
+    city             VARCHAR(100),
+    country_code     CHAR(2),
+    latitude         DOUBLE PRECISION CHECK (latitude  BETWEEN -90  AND 90),
+    longitude        DOUBLE PRECISION CHECK (longitude BETWEEN -180 AND 180),
+    price_min        NUMERIC(10, 2),
+    price_max        NUMERIC(10, 2),
+    currency         CHAR(3),
+    url              TEXT,
+    image_url        TEXT,
+    created_at       TIMESTAMP        NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMP        NOT NULL DEFAULT NOW(),
+    UNIQUE (source, external_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_concerts_start_date ON concerts (start_date);
+CREATE INDEX IF NOT EXISTS idx_concerts_city       ON concerts (city);

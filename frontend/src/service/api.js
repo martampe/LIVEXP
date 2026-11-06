@@ -1,28 +1,39 @@
 const API_BASE_URL = 'http://localhost:3000/api/v1';
 
-export async function loginUser(email, password) {
+// Petición POST con JSON. Lanza un Error con el mensaje del backend si la respuesta no es 2xx.
+async function postJson(path, body, fallbackError) {
+  let response;
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ email, password })
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Error al iniciar sesión');
-    }
-
-    // Guardar token y usuario en localStorage para mantener sesión activa
-    localStorage.setItem('token', data.token);
-    localStorage.setItem('user', JSON.stringify(data.user));
-
-    return data;
-  } catch (error) {
-    console.error('Error loginUser:', error.message);
-    throw error;
+  } catch {
+    throw new Error('Cannot reach the server. Please try again later.');
   }
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || fallbackError);
+  }
+  return data;
+}
+
+// Guarda token y usuario en localStorage para mantener la sesión activa
+function saveSession({ token, user }) {
+  localStorage.setItem('token', token);
+  localStorage.setItem('user', JSON.stringify(user));
+}
+
+export async function registerUser(name, email, password) {
+  const data = await postJson('/auth/register', { name, email, password }, 'Sign up failed');
+  saveSession(data);
+  return data;
+}
+
+export async function loginUser(email, password) {
+  const data = await postJson('/auth/login', { email, password }, 'Login failed');
+  saveSession(data);
+  return data;
 }

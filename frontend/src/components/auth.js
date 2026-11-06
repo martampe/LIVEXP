@@ -1,30 +1,38 @@
-import { loginUser } from '../services/api.js';
+import { loginUser } from '../service/api.js';
 
 export function setupLoginForm() {
   const loginForm = document.getElementById('login-form');
-  const errorMessageEl = document.getElementById('login-error');
-
   if (!loginForm) return;
+
+  const messageEl = document.getElementById('login-message');
+  const submitBtn = loginForm.querySelector('button[type="submit"]');
+
+  const showMessage = (text, type = 'error') => {
+    messageEl.textContent = text;
+    messageEl.className = `form__message form__message--${type}`;
+  };
 
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault(); // Evita recargar la página
 
-    const email = document.getElementById('login-email').value;
+    const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
 
+    if (!email || !password) {
+      showMessage('Please enter your email and password');
+      return;
+    }
+
+    showMessage('');
+    submitBtn.disabled = true;
     try {
-      errorMessageEl.textContent = ''; // Limpiar errores previos
-
-      const response = await loginUser(email, password);
-
-      alert(`¡Bienvenido de nuevo, ${response.user.name || response.user.email}!`);
-
-      // Cerrar modal y actualizar interfaz (mostrar foto de perfil / botón logout)
-      document.getElementById('auth-modal').classList.add('hidden');
-      window.location.reload();
-
+      const { user } = await loginUser(email, password);
+      // Cuando exista la pantalla del mapa, redirigiremos allí.
+      showMessage(`Welcome back, ${user.name || user.email}!`, 'success');
     } catch (error) {
-      errorMessageEl.textContent = error.message; // Mostrar mensaje de error en pantalla
+      showMessage(error.message);
+    } finally {
+      submitBtn.disabled = false;
     }
   });
 }

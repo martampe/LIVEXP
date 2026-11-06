@@ -1,0 +1,303 @@
+:root {
+  --purple-bg: #813a86;
+  --purple-dark: #7b3a85;
+  --lilac: #c996e0;
+  --pink: #e5199a;
+  --lime: #d4e000;
+  --lime-dark: #c8e000;
+  --white: #ffffff;
+  --text-small: #7b3a85;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: "Open Sans", system-ui, sans-serif;
+  background-color: var(--purple-bg);
+  color: var(--text-small);
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* Blurred colour blobs behind the card */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -10%;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 5% 25%, rgba(235, 130, 215, 0.95) 0 12%, transparent 30%),
+    radial-gradient(circle at 5% 90%, rgba(205, 160, 150, 0.9) 0 10%, transparent 28%),
+    radial-gradient(circle at 95% 20%, rgba(220, 120, 200, 0.7) 0 8%, transparent 25%),
+    radial-gradient(circle at 92% 80%, rgba(225, 120, 205, 0.95) 0 14%, transparent 34%),
+    radial-gradient(ellipse at 65% 62%, rgba(200, 160, 210, 0.7) 0 10%, transparent 30%);
+  filter: blur(30px);
+}
+
+.page {
+  position: relative;
+  z-index: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2.5rem 1.25rem;
+  gap: 1.75rem;
+}
+
+/* Logo */
+.logo {
+  margin: 0;
+  font-family: "Unbounded", "Arial Black", sans-serif;
+  font-weight: 800;
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  background: linear-gradient(90deg, #e5199a 0%, #8a4bb8 45%, #3b9bf0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+
+/* Card */
+.card {
+  width: 100%;
+  max-width: 21rem;
+  background: var(--white);
+  border-radius: 2.25rem;
+  padding: 1.25rem 1.1rem 1.6rem;
+  box-shadow: 0 20px 50px rgba(60, 10, 70, 0.25);
+}
+
+.avatar {
+  width: 5.2rem;
+  height: 5.2rem;
+  margin: 0 auto 1.2rem;
+  border-radius: 50%;
+  background: var(--lime-dark);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.avatar svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Form */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--pink);
+  border-radius: 999px;
+  height: 2.6rem;
+  padding: 0 1rem;
+  gap: 0.75rem;
+}
+
+.field:focus-within {
+  outline: 3px solid var(--purple-dark);
+  outline-offset: 2px;
+}
+
+.field__icon {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--lime);
+}
+
+.field input::placeholder {
+  color: var(--lime);
+  opacity: 1;
+}
+
+.field input:focus {
+  outline: none;
+}
+
+/* Browser autofill keeps the pink background */
+.field input:-webkit-autofill {
+  -webkit-text-fill-color: var(--lime);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+/* Remember me / Forgot password */
+.options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+  font-size: 0.72rem;
+}
+
+.remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.remember input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.remember__box {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--lilac);
+  display: grid;
+  place-items: center;
+  transition: background 0.15s;
+}
+
+.remember input:checked + .remember__box {
+  background: var(--purple-dark);
+}
+
+.remember input:checked + .remember__box::after {
+  content: "";
+  width: 0.28rem;
+  height: 0.5rem;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+
+.remember input:focus-visible + .remember__box {
+  outline: 3px solid var(--purple-dark);
+  outline-offset: 2px;
+}
+
+.forgot {
+  color: var(--text-small);
+  text-decoration: none;
+}
+
+.forgot:hover,
+.forgot:focus-visible {
+  text-decoration: underline;
+}
+
+/* Button */
+.btn {
+  margin-top: 0.2rem;
+  height: 2.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--purple-dark);
+  color: var(--lilac);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+/* Register form has no options row above the button */
+.btn--spaced {
+  margin-top: 0.7rem;
+}
+
+.btn:hover {
+  background: #5f2a68;
+  color: #fff;
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--pink);
+  outline-offset: 2px;
+}
+
+/* Visually hidden text for screen readers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* Mensajes del formulario (errores / éxito) */
+.form__message {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.form__message--error {
+  color: #b3005e;
+}
+
+.form__message--success {
+  color: var(--purple-dark);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Enlace entre login y registro */
+.switch {
+  margin: 1rem 0 0;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.switch a {
+  color: var(--purple-dark);
+  font-weight: 700;
+}
+
+.switch a:focus-visible {
+  outline: 3px solid var(--pink);
+  outline-offset: 2px;
+}
