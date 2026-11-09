@@ -64,7 +64,7 @@ export async function findUpcomingConcerts({ q } = {}) {
             to_char(start_date, 'YYYY-MM-DD') AS start_date,
             to_char(start_local_time, 'HH24:MI') AS start_local_time,
             venue_name, city, latitude, longitude,
-            price_min, price_max, currency, url
+            price_min, price_max, currency, url, image_url
      FROM concerts
      WHERE start_date >= CURRENT_DATE
        AND latitude IS NOT NULL AND longitude IS NOT NULL

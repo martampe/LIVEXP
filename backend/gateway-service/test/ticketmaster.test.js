@@ -70,7 +70,7 @@ test('mapper: convierte un evento de Ticketmaster en una fila de concerts', () =
     price_max: 55.5,
     currency: 'EUR',
     url: 'https://www.ticketmaster.es/event/123',
-    image_url: 'https://img/16_9_big.jpg', // la 16:9 más grande
+    image_url: 'https://img/16_9_small.jpg', // la 16:9 más pequeña de al menos 640 px
   });
 });
 

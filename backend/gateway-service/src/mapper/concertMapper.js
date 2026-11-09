@@ -9,11 +9,19 @@ const toNumber = (value) => {
 // Ticketmaster usa "Undefined" cuando no sabe el género.
 const cleanName = (value) => (value && value !== 'Undefined' ? value : null);
 
-// La imagen 16:9 más grande, que es la que mejor queda en tarjetas.
+// Imagen 16:9 (la que mejor queda en tarjetas) de al menos 640 px de ancho, la más pequeña que
+// cumpla: la original de Ticketmaster pesa ~400 KB y en la lista se muestran decenas a la vez.
+const IMAGE_MIN_WIDTH = 640;
+
 function pickImage(images = []) {
   const candidates = images.filter((img) => img.ratio === '16_9');
   const pool = candidates.length ? candidates : images;
-  return pool.reduce((best, img) => (!best || (img.width ?? 0) > (best.width ?? 0) ? img : best), null)?.url ?? null;
+  const width = (img) => img.width ?? 0;
+  const bigEnough = pool.filter((img) => width(img) >= IMAGE_MIN_WIDTH);
+  const best = bigEnough.length
+    ? bigEnough.reduce((a, b) => (width(b) < width(a) ? b : a))
+    : pool.reduce((a, b) => (width(b) > width(a) ? b : a), pool[0]); // todas pequeñas: la mayor
+  return best?.url ?? null;
 }
 
 export function mapTicketmasterEvent(event) {

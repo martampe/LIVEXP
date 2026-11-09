@@ -34,9 +34,9 @@ body[data-route="map"] .page {
 .tagline {
   margin: 0;
   max-width: 34rem;
-  font-size: 0.7rem;
-  line-height: 1.4;
-  color: #fff;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.92);
 }
 
 .user-btn {
@@ -77,7 +77,12 @@ body[data-route="map"] .page {
 #map {
   width: 100%;
   height: 100%;
-  background: #aad3df;
+  background: #e4e7e8;
+}
+
+/* Mapa base en gris claro: solo las teselas (no los pines, burbujas ni popups, que van en otras capas) */
+#map .leaflet-tile-pane {
+  filter: grayscale(1) brightness(1.06) contrast(0.88);
 }
 
 .sidebar {
@@ -164,11 +169,11 @@ body[data-route="map"] .page {
 
 .results__title {
   flex: none;
-  margin: 0 0 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 400;
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  font-weight: 700;
   text-align: center;
-  color: #8a8a8a;
+  color: var(--purple-dark);
 }
 
 .results__title:focus {
@@ -177,66 +182,97 @@ body[data-route="map"] .page {
 
 .results__list {
   list-style: none;
-  margin: 0;
+  margin: 0 -0.4rem;
   padding: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.35rem;
 }
 
+/* Línea de la lista: miniatura a la izquierda; nombre, lugar y fecha a la derecha */
 .concert {
   display: grid;
-  grid-template-columns: 1.4rem 1fr auto;
-  column-gap: 0.6rem;
+  grid-template-columns: 3.6rem 1fr;
+  grid-template-rows: auto auto auto;
+  column-gap: 0.75rem;
   align-items: center;
   width: 100%;
-  padding: 0.15rem 0;
+  padding: 0.4rem;
   border: 0;
+  border-radius: 1rem;
   background: none;
   font: inherit;
   text-align: left;
   color: var(--pink);
   cursor: pointer;
+  transition: background 0.15s;
+}
+
+.concert:hover {
+  background: #f6eef8;
 }
 
 .concert:focus-visible {
   outline: 3px solid var(--purple-dark);
-  outline-offset: 3px;
-  border-radius: 0.5rem;
+  outline-offset: 2px;
+}
+
+.concert__thumb {
+  grid-row: 1 / span 3;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 0.8rem;
+  object-fit: cover;
+  background: #ecdcf1;
+}
+
+/* Sin imagen: estrella sobre fondo lila */
+.concert__thumb--empty {
+  display: grid;
+  place-items: center;
 }
 
 .concert__star {
-  grid-row: 1 / span 2;
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 1.6rem;
+  height: 1.6rem;
   color: var(--purple-dark);
 }
 
 .concert__name {
-  grid-column: 2 / span 2;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  line-height: 1.25;
   color: var(--purple-dark);
+  /* nombres muy largos: máximo 2 líneas */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.concert__place,
-.concert__price {
-  font-size: 0.72rem;
+.concert__place {
+  font-size: 0.8rem;
+  color: #6b5a70;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.concert__price {
-  text-align: right;
+.concert__meta {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--pink);
 }
 
 /* Fechas de un artista con varios conciertos (se despliegan al pulsar su línea) */
-.concert[aria-expanded="true"] .concert__star {
-  color: var(--pink);
+.concert[aria-expanded="true"] {
+  background: #f6eef8;
 }
 
 .concert-dates {
   list-style: none;
-  margin: 0.5rem 0 0 2rem;
+  margin: 0.35rem 0 0.25rem 4.75rem;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -266,13 +302,13 @@ body[data-route="map"] .page {
 }
 
 .concert-dates__date {
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--purple-dark);
 }
 
 .concert-dates__place {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--pink);
 }
 
@@ -316,14 +352,55 @@ body[data-route="map"] .page {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 
+/* Popups con el estilo de la app (por defecto Leaflet los hace blancos y cuadrados) */
+.leaflet-popup-content-wrapper {
+  border-radius: 1.25rem;
+  box-shadow: 0 12px 30px rgba(60, 10, 70, 0.3);
+}
+
 .leaflet-popup-content {
+  margin: 0.9rem 1rem 1rem;
   font-family: "Open Sans", system-ui, sans-serif;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--purple-dark);
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  top: 0.35rem;
+  right: 0.45rem;
   color: var(--purple-dark);
 }
 
 .popup__venue {
-  margin: 0 0 0.5rem;
+  margin: 0 1.25rem 0.65rem 0; /* hueco a la derecha para la X de cerrar */
+  font-size: 0.75rem;
   font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pink);
+}
+
+.popup__img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 0.5rem;
+  border-radius: 0.8rem;
+  object-fit: cover;
+  background: #ecdcf1;
+}
+
+.popup__name {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.3;
+  color: #3d1a44;
+}
+
+.popup__date,
+.popup__price {
+  margin-top: 0.15rem;
 }
 
 /* Un recinto puede tener muchos conciertos: la lista hace scroll */
@@ -331,13 +408,13 @@ body[data-route="map"] .page {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 15rem;
+  max-height: 20rem;
   overflow-y: auto;
 }
 
 .popup__list li + li {
-  margin-top: 0.55rem;
-  padding-top: 0.55rem;
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
   border-top: 1px solid #eadcef;
 }
 
@@ -345,7 +422,7 @@ body[data-route="map"] .page {
 .popup__dates {
   display: block;
   width: 100%;
-  margin: 0.3rem 0 0.15rem;
+  margin: 0.4rem 0 0.15rem;
   padding: 0.3rem 0.6rem;
   border: 0;
   border-radius: 999px;
@@ -366,11 +443,24 @@ body[data-route="map"] .page {
   outline-offset: 2px;
 }
 
-.popup__link {
+.leaflet-container a.popup__link {
   display: inline-block;
-  margin-top: 0.3rem;
+  margin-top: 0.5rem;
+  padding: 0.3rem 1rem;
+  border-radius: 999px;
+  background: var(--purple-dark);
+  color: #fff;
   font-weight: 700;
-  color: var(--pink);
+  text-decoration: none;
+}
+
+.leaflet-container a.popup__link:hover {
+  background: #5f2a68;
+}
+
+.leaflet-container a.popup__link:focus-visible {
+  outline: 3px solid var(--pink);
+  outline-offset: 2px;
 }
 
 /* Pantallas estrechas: mapa arriba y resultados debajo */

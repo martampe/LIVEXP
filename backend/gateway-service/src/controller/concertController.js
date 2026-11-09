@@ -21,6 +21,7 @@ const publicConcert = (row) => ({
   priceMax: toNumberOrNull(row.price_max),
   currency: row.currency?.trim() ?? null, // CHAR(3) puede venir con espacios
   url: row.url,
+  imageUrl: row.image_url,
 });
 
 // GET /api/v1/concerts?q=texto  (q opcional: artista, concierto o ciudad)

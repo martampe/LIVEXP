@@ -34,6 +34,7 @@ const ROW = {
   price_max: '55.50',
   currency: 'EUR',
   url: 'https://www.ticketmaster.es/event/123',
+  image_url: 'https://s1.ticketm.net/img_640.jpg',
 };
 
 test('GET /concerts: devuelve los próximos conciertos en formato público', async () => {
@@ -57,6 +58,7 @@ test('GET /concerts: devuelve los próximos conciertos en formato público', asy
     priceMax: 55.5,
     currency: 'EUR',
     url: 'https://www.ticketmaster.es/event/123',
+    imageUrl: 'https://s1.ticketm.net/img_640.jpg',
   }]);
   // Solo futuros y con coordenadas (si no, no se pueden pintar).
   assert.match(queries[0].text, /start_date >= CURRENT_DATE/);

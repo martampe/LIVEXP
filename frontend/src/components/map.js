@@ -12,6 +12,13 @@ const STAR_SVG =
   '<svg class="concert__star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1C12.8 8 16 11.2 23 12 16 12.8 12.8 16 12 23 11.2 16 8 12.8 1 12 8 11.2 11.2 8 12 1z" fill="currentColor"/></svg>';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const shortDateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+// Mapa base de OpenStreetMap (gratis y sin API key). En app.css se pasa a gris claro con un
+// filtro, para que los pines rosas destaquen y no choque con los colores de la app.
+// (CARTO Positron daría ese aspecto directamente, pero ahora exige API key.)
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 // Crea un elemento con texto. Los datos de la API se insertan siempre con textContent
 // (nunca innerHTML) para que un nombre con "<script>" se muestre como texto.
@@ -47,6 +54,14 @@ function formatDate(date, time) {
   return time ? `${text} · ${time}` : text;
 }
 
+// Versión corta para la lista: "Sat 14 Nov" (con año solo si no es el actual).
+function formatShortDate(date) {
+  if (!date) return 'Date TBA';
+  const [y, m, d] = date.split('-').map(Number);
+  const text = shortDateFormat.format(new Date(y, m - 1, d));
+  return y === new Date().getFullYear() ? text : `${text} ${y}`;
+}
+
 // Solo enlaces http(s): evita URLs "javascript:" aunque vinieran de la BD.
 function safeUrl(url) {
   try {
@@ -55,6 +70,30 @@ function safeUrl(url) {
   } catch {
     return null;
   }
+}
+
+// Imagen del concierto. Si no hay o falla al cargar, se pone `fallback` en su lugar (o se oculta).
+// loading="lazy": solo se descargan las imágenes que llegan a verse.
+function concertImage(url, className, fallback) {
+  const src = safeUrl(url);
+  if (!src) return fallback?.() ?? null;
+  const img = el('img', className);
+  img.src = src;
+  img.alt = ''; // decorativa: el nombre del concierto ya está en texto al lado
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    const replacement = fallback?.();
+    if (replacement) img.replaceWith(replacement);
+    else img.remove();
+  });
+  return img;
+}
+
+function starIcon() {
+  const wrap = el('span', 'concert__thumb concert__thumb--empty');
+  wrap.innerHTML = STAR_SVG; // SVG fijo nuestro, no datos de la API
+  return wrap;
 }
 
 function ticketsLink(url) {
@@ -78,10 +117,12 @@ function venuePopup(concerts, selectedId) {
   for (const artistConcerts of groupByArtist(concerts)) {
     const first = artistConcerts[0];
     const item = el('li');
-    item.append(el('strong', null, concertTitle(first)));
+    const image = concertImage(first.imageUrl, 'popup__img');
+    if (image) item.append(image);
+    item.append(el('strong', 'popup__name', concertTitle(first)));
     if (first.artist && first.name !== first.artist) item.append(el('div', null, first.name));
 
-    const priceEl = el('div');
+    const priceEl = el('div', 'popup__price');
     const link = ticketsLink(first.url);
     const showDetails = (c) => {
       priceEl.textContent = formatPrice(c) ?? '';
@@ -92,7 +133,7 @@ function venuePopup(concerts, selectedId) {
     };
 
     if (artistConcerts.length === 1) {
-      item.append(el('div', null, formatDate(first.date, first.time)));
+      item.append(el('div', 'popup__date', formatDate(first.date, first.time)));
     } else {
       const select = el('select', 'popup__dates');
       select.setAttribute('aria-label', `Choose a date for ${concertTitle(first)}`);
@@ -166,26 +207,39 @@ function placesLabel(concerts) {
   return `${cities.slice(0, 2).join(', ')} +${cities.length - 2}`;
 }
 
-// Botón con el formato de la lista: estrella, nombre, lugar y un texto a la derecha (precio o nº de fechas).
-function concertButton(title, place, right) {
+// Botón de la lista: miniatura (o estrella si no hay imagen), nombre, lugar y fecha(s).
+function concertButton({ title, place, meta, imageUrl }) {
   const btn = el('button', 'concert');
   btn.type = 'button';
-  btn.insertAdjacentHTML('afterbegin', STAR_SVG); // SVG fijo nuestro, no datos de la API
-  btn.append(el('span', 'concert__name', title), el('span', 'concert__place', place));
-  if (right) btn.append(el('span', 'concert__price', right));
+  btn.append(
+    concertImage(imageUrl, 'concert__thumb', starIcon),
+    el('span', 'concert__name', title),
+    el('span', 'concert__place', place),
+    el('span', 'concert__meta', meta),
+  );
   return btn;
 }
 
 // Artista con una sola fecha: al pulsar, el mapa va a su recinto (goTo).
 function singleItem(c, goTo) {
-  const btn = concertButton(concertTitle(c), c.venue || c.city, formatPrice(c));
+  const btn = concertButton({
+    title: concertTitle(c),
+    place: [c.venue, c.city].filter(Boolean).join(', '),
+    meta: [formatShortDate(c.date), formatPrice(c)].filter(Boolean).join(' · '),
+    imageUrl: c.imageUrl,
+  });
   btn.addEventListener('click', () => goTo(c));
   return btn;
 }
 
 // Artista con varias fechas: el botón despliega la lista de fechas; cada fecha lleva a su recinto.
 function multiDateItem(concerts, goTo) {
-  const btn = concertButton(concertTitle(concerts[0]), placesLabel(concerts), `${concerts.length} dates`);
+  const btn = concertButton({
+    title: concertTitle(concerts[0]),
+    place: placesLabel(concerts),
+    meta: `${concerts.length} dates · from ${formatShortDate(concerts[0].date)}`,
+    imageUrl: concerts[0].imageUrl,
+  });
   btn.setAttribute('aria-expanded', 'false');
 
   const dates = el('ul', 'concert-dates');
@@ -246,7 +300,7 @@ export function setupMapView() {
         concertCount: venueConcerts.length, // para el número de las burbujas (clusterIcon)
       })
         // Se construye cada vez que se abre, para respetar la fecha elegida en la lista (selectedId).
-        .bindPopup((m) => venuePopup(venueConcerts, m.options.selectedId), { maxWidth: 280 })
+        .bindPopup((m) => venuePopup(venueConcerts, m.options.selectedId), { minWidth: 240, maxWidth: 280 })
         // Al cerrar se olvida la fecha elegida: si luego se pulsa el pin, sale la primera.
         .on('popupclose', (e) => { e.target.options.selectedId = undefined; })
         .addTo(markers);
@@ -301,10 +355,7 @@ export function setupMapView() {
   function initMap() {
     // El mapa se crea una sola vez: el zoom y la posición se mantienen entre búsquedas.
     map = L.map('map', { zoomControl: true }).setView(START_VIEW.center, START_VIEW.zoom);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
     markers = createMarkerGroup().addTo(map);
     pinIcon = L.divIcon({
       className: 'pin',
