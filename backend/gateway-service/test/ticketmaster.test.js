@@ -6,7 +6,7 @@ process.env.TICKETMASTER_API_KEY = 'fake-key';
 
 // Imports dinámicos para que las variables de entorno estén puestas antes de cargar config.js
 const { searchMusicEvents, TicketmasterError } = await import('../src/service/ticketmasterService.js');
-const { mapTicketmasterEvent } = await import('../src/mapper/concertMapper.js');
+const { mapTicketmasterEvent, shouldImport } = await import('../src/mapper/concertMapper.js');
 
 // Evento de ejemplo con la forma que devuelve la Discovery API (recortado).
 const sampleEvent = {
@@ -82,6 +82,12 @@ test('mapper: aguanta eventos con datos mínimos (sin venue, precio, imágenes..
   assert.equal(row.image_url, null);
 });
 
+test('mapper: shouldImport descarta los recintos excluidos (sin importar mayúsculas)', () => {
+  assert.equal(shouldImport({ venue_name: 'Bizkaia Arena' }), true);
+  assert.equal(shouldImport({ venue_name: null }), true);
+  assert.equal(shouldImport({ venue_name: ' TABLAO FLAMENCO 1911 ' }), false);
+});
+
 test('service: envía los parámetros correctos y devuelve los eventos', async () => {
   const calls = mockFetch(200, {
     _embedded: { events: [sampleEvent] },
@@ -105,6 +111,16 @@ test('service: sin resultados devuelve una lista vacía', async () => {
   mockFetch(200, { page: { size: 20, totalElements: 0, totalPages: 0, number: 0 } });
   const { events } = await searchMusicEvents();
   assert.deepEqual(events, []);
+});
+
+test('service: rango de fechas en el formato de Ticketmaster (sin milisegundos)', async () => {
+  const calls = mockFetch(200, {});
+  await searchMusicEvents({
+    startDate: new Date('2026-12-01T00:00:00.000Z'),
+    endDate: new Date('2026-12-31T23:59:59.000Z'),
+  });
+  assert.equal(calls[0].searchParams.get('startDateTime'), '2026-12-01T00:00:00Z');
+  assert.equal(calls[0].searchParams.get('endDateTime'), '2026-12-31T23:59:59Z');
 });
 
 test('service: limita size a 200 (máximo de Ticketmaster)', async () => {

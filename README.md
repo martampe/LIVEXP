@@ -14,7 +14,7 @@ db/init.sql                esquema de la base de datos
 ## Puesta en marcha
 
 1. Crea la base de datos en PostgreSQL y aplica `db/init.sql`.
-2. Copia `backend/gateway-service/.env.example` como `.env` y rellena los valores.
+2. Copia `backend/gateway-service/.env` como `.env` y rellena los valores.
 3. Desde la raíz:
    ```
    npm run setup   # instalar dependencias (solo la primera vez)
@@ -28,4 +28,9 @@ db/init.sql                esquema de la base de datos
 ```
 npm run tm:check -- --city=Bilbao          # muestra conciertos
 npm run tm:check -- --city=Bilbao --save   # y los guarda en la BD
+npm run tm:import                          # importa todos los de España (próximos 24 meses)
 ```
+
+`tm:import` pide mes a mes porque Ticketmaster solo deja recorrer 1000 resultados por búsqueda.
+Se puede repetir sin duplicar: actualiza los que ya existen. Conviene ejecutarlo cada cierto tiempo
+para tener conciertos nuevos y cancelaciones al día.

@@ -1,4 +1,5 @@
 import { registerUser } from '../service/api.js';
+import { navigate } from '../router.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -49,10 +50,9 @@ export function setupRegisterForm() {
 
     submitBtn.disabled = true;
     try {
-      const { user } = await registerUser(values.name, values.email, values.password);
-      // Ya hay sesión iniciada (token guardado). Cuando exista la pantalla del mapa, redirigiremos allí.
-      showMessage(`Welcome, ${user.name}! Your account has been created.`, 'success');
+      await registerUser(values.name, values.email, values.password);
       form.reset();
+      navigate('map'); // ya hay sesión iniciada (token guardado)
     } catch (err) {
       showMessage(err.message);
     } finally {

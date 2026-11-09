@@ -301,3 +301,8 @@ body::before {
   outline: 3px solid var(--pink);
   outline-offset: 2px;
 }
+
+/* Sin esto, un display:flex/grid de una vista ganaría al atributo hidden y no se ocultaría */
+[hidden] {
+  display: none !important;
+}

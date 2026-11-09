@@ -1,4 +1,5 @@
 import { loginUser } from '../service/api.js';
+import { navigate } from '../router.js';
 
 export function setupLoginForm() {
   const loginForm = document.getElementById('login-form');
@@ -26,9 +27,9 @@ export function setupLoginForm() {
     showMessage('');
     submitBtn.disabled = true;
     try {
-      const { user } = await loginUser(email, password);
-      // Cuando exista la pantalla del mapa, redirigiremos allí.
-      showMessage(`Welcome back, ${user.name || user.email}!`, 'success');
+      await loginUser(email, password);
+      loginForm.reset();
+      navigate('map');
     } catch (error) {
       showMessage(error.message);
     } finally {

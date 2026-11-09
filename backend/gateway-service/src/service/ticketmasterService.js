@@ -19,19 +19,25 @@ export class TicketmasterError extends Error {
 const errorMessage = (body) =>
   body?.fault?.faultstring || body?.errors?.[0]?.detail || 'Unknown error';
 
+// Ticketmaster exige fechas como "2026-11-09T00:00:00Z" (sin milisegundos).
+const toTmDate = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
 /**
  * Busca eventos de música. Devuelve { events, page } con los eventos "en crudo" de Ticketmaster
  * (para guardarlos en la BD, pásalos por mapTicketmasterEvent).
+ * startDate/endDate (Date, opcionales) limitan el rango de fechas del evento.
  */
 export async function searchMusicEvents({
   countryCode = 'ES',
   city,
   keyword,
+  startDate,
+  endDate,
   size = 20,
   page = 0,
 } = {}) {
   if (!config.ticketmaster.apiKey) {
-    throw new TicketmasterError('Missing TICKETMASTER_API_KEY environment variable (see .env.example)');
+    throw new TicketmasterError('Missing TICKETMASTER_API_KEY environment variable (see .env)');
   }
 
   const params = new URLSearchParams({
@@ -44,6 +50,8 @@ export async function searchMusicEvents({
   if (countryCode) params.set('countryCode', countryCode);
   if (city) params.set('city', city);
   if (keyword) params.set('keyword', keyword);
+  if (startDate) params.set('startDateTime', toTmDate(startDate));
+  if (endDate) params.set('endDateTime', toTmDate(endDate));
 
   let response;
   try {

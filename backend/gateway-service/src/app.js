@@ -3,6 +3,7 @@ import cors from 'cors';
 import config from './config.js';
 import db from './db/db.js';
 import authRoutes from './route/authRoutes.js';
+import concertRoutes from './route/concertRoutes.js';
 
 // La app se exporta sin arrancar el servidor para poder testearla (ver server.js).
 const app = express();
@@ -11,6 +12,7 @@ app.use(cors({ origin: config.corsOrigin }));
 app.use(express.json({ limit: '10kb' }));
 
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/concerts', concertRoutes);
 
 // Health check (para Docker / AWS / monitorización)
 app.get('/health', async (req, res) => {

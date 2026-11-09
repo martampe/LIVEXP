@@ -37,3 +37,17 @@ export async function loginUser(email, password) {
   saveSession(data);
   return data;
 }
+
+// Próximos conciertos con coordenadas, para el mapa. q (opcional) busca por artista o ciudad.
+export async function getConcerts(q = '') {
+  const query = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}/concerts${query}`);
+  } catch {
+    throw new Error('Cannot reach the server. Please try again later.');
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Could not load concerts');
+  return data.concerts;
+}

@@ -1,0 +1,399 @@
+/* Pantalla principal del mapa (#/map). Usa las variables, el logo y el fondo de styles.css.
+   Las reglas que afectan a html/body solo se aplican en esta vista (body[data-route="map"],
+   lo pone router.js) para no romper las pantallas de login y registro. */
+
+body[data-route="map"] {
+  overflow: hidden;
+}
+
+/* En el mapa no se usa el contenedor de login/registro */
+body[data-route="map"] .page {
+  display: none;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header */
+.header {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 1.1rem 4rem 1rem;
+  text-align: center;
+}
+
+.tagline {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.user-btn {
+  position: absolute;
+  top: 1rem;
+  right: 1.25rem;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: var(--lime-dark);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.user-btn svg {
+  width: 100%;
+  height: 100%;
+}
+
+.user-btn:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Dos columnas: mapa + barra lateral */
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(19rem, 26vw, 24rem);
+}
+
+.map-wrap {
+  min-height: 0;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+  background: #aad3df;
+}
+
+.sidebar {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 0.9rem 1rem 1.25rem;
+}
+
+/* Buscador */
+.search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.6rem;
+  padding: 0 0.9rem 0 1.1rem;
+  border-radius: 999px;
+  background: var(--pink);
+}
+
+.search:focus-within {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--lime);
+}
+
+.search input::placeholder {
+  color: var(--lime);
+  opacity: 1;
+}
+
+.search input:focus {
+  outline: none;
+}
+
+.icon-btn {
+  flex: none;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--lime);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.icon-btn svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.icon-btn:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+
+/* Panel de resultados */
+.results {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.2rem 1.2rem;
+  border-radius: 2.25rem;
+  background: var(--white);
+  box-shadow: 0 20px 50px rgba(60, 10, 70, 0.25);
+}
+
+.results__title {
+  flex: none;
+  margin: 0 0 0.9rem;
+  font-size: 0.9rem;
+  font-weight: 400;
+  text-align: center;
+  color: #8a8a8a;
+}
+
+.results__title:focus {
+  outline: none;
+}
+
+.results__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.concert {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr auto;
+  column-gap: 0.6rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.15rem 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--pink);
+  cursor: pointer;
+}
+
+.concert:focus-visible {
+  outline: 3px solid var(--purple-dark);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+.concert__star {
+  grid-row: 1 / span 2;
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--purple-dark);
+}
+
+.concert__name {
+  grid-column: 2 / span 2;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--purple-dark);
+}
+
+.concert__place,
+.concert__price {
+  font-size: 0.72rem;
+}
+
+.concert__price {
+  text-align: right;
+}
+
+/* Fechas de un artista con varios conciertos (se despliegan al pulsar su línea) */
+.concert[aria-expanded="true"] .concert__star {
+  color: var(--pink);
+}
+
+.concert-dates {
+  list-style: none;
+  margin: 0.5rem 0 0 2rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.concert-dates__btn {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: #f6eef8;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.concert-dates__btn:hover {
+  background: #ecdcf1;
+}
+
+.concert-dates__btn:focus-visible {
+  outline: 3px solid var(--purple-dark);
+  outline-offset: 2px;
+}
+
+.concert-dates__date {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--purple-dark);
+}
+
+.concert-dates__place {
+  font-size: 0.72rem;
+  color: var(--pink);
+}
+
+.results__empty {
+  margin: 0;
+  font-size: 0.85rem;
+  text-align: center;
+  color: #8a8a8a;
+}
+
+/* Marcadores del mapa: pines rosas como en el boceto */
+.pin {
+  background: none;
+  border: 0;
+}
+
+.pin svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
+}
+
+/* Burbujas de pines agrupados (Leaflet.markercluster) */
+.cluster {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(229, 25, 154, 0.35); /* --pink con transparencia: halo */
+}
+
+.cluster span {
+  display: grid;
+  place-items: center;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  border-radius: 50%;
+  background: var(--pink);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.8rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.leaflet-popup-content {
+  font-family: "Open Sans", system-ui, sans-serif;
+  color: var(--purple-dark);
+}
+
+.popup__venue {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+/* Un recinto puede tener muchos conciertos: la lista hace scroll */
+.popup__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+
+.popup__list li + li {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #eadcef;
+}
+
+/* Desplegable de fechas cuando un artista tiene varias en el mismo recinto */
+.popup__dates {
+  display: block;
+  width: 100%;
+  margin: 0.3rem 0 0.15rem;
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.popup__dates option {
+  color: #222;
+  background: #fff;
+}
+
+.popup__dates:focus-visible {
+  outline: 3px solid var(--purple-dark);
+  outline-offset: 2px;
+}
+
+.popup__link {
+  display: inline-block;
+  margin-top: 0.3rem;
+  font-weight: 700;
+  color: var(--pink);
+}
+
+/* Pantallas estrechas: mapa arriba y resultados debajo */
+@media (max-width: 760px) {
+  body[data-route="map"] {
+    overflow: auto;
+  }
+
+  .app {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .header {
+    padding: 1rem 3.5rem 0.9rem;
+  }
+
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: 55vh auto;
+  }
+
+  .results {
+    max-height: none;
+  }
+}

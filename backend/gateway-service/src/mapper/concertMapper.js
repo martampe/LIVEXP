@@ -47,3 +47,11 @@ export function mapTicketmasterEvent(event) {
     image_url: pickImage(event.images),
   };
 }
+
+// Recintos que no queremos en el mapa. Tablao Flamenco 1911 (Madrid) publica cada pase diario de su
+// espectáculo como un evento distinto: eran ~900 de los ~1100 eventos de España y tapaban el resto.
+const EXCLUDED_VENUES = new Set(['tablao flamenco 1911']);
+
+/** true si el concierto (ya mapeado) se debe guardar en la BD. */
+export const shouldImport = (concert) =>
+  !EXCLUDED_VENUES.has(concert.venue_name?.trim().toLowerCase());

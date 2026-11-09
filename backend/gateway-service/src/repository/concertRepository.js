@@ -34,3 +34,44 @@ export async function upsertConcerts(concerts) {
   }
   return { inserted, updated };
 }
+
+// ---------------------------------------------------------------------------
+// Lectura
+// ---------------------------------------------------------------------------
+
+// Máximo de conciertos que se envían al mapa de una vez (en España hay ~1100; el mapa los agrupa).
+const MAP_LIMIT = 2000;
+
+// En ILIKE, % y _ son comodines: los escapamos para buscar el texto tal cual.
+const likePattern = (text) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+
+/**
+ * Próximos conciertos (de hoy en adelante) que tienen coordenadas, para pintarlos en el mapa.
+ * Si se pasa `q`, filtra por artista, nombre del concierto o ciudad.
+ * start_date y start_local_time se formatean en SQL para que pg no los convierta a Date de JS
+ * (y no aparezcan desplazados por la zona horaria del servidor).
+ */
+export async function findUpcomingConcerts({ q } = {}) {
+  const params = [MAP_LIMIT];
+  let search = '';
+  if (q) {
+    params.push(likePattern(q));
+    search = 'AND (artist ILIKE $2 OR name ILIKE $2 OR city ILIKE $2)';
+  }
+
+  const { rows } = await db.query(
+    `SELECT concert_id, name, artist, genre,
+            to_char(start_date, 'YYYY-MM-DD') AS start_date,
+            to_char(start_local_time, 'HH24:MI') AS start_local_time,
+            venue_name, city, latitude, longitude,
+            price_min, price_max, currency, url
+     FROM concerts
+     WHERE start_date >= CURRENT_DATE
+       AND latitude IS NOT NULL AND longitude IS NOT NULL
+       ${search}
+     ORDER BY start_date, start_local_time NULLS LAST
+     LIMIT $1`,
+    params
+  );
+  return rows;
+}

@@ -10,6 +10,7 @@
     "dev:web": "serve frontend/src -l 5500 --no-clipboard",
     "test": "npm --prefix backend/gateway-service test",
     "tm:check": "npm --prefix backend/gateway-service run tm:check --",
+    "tm:import": "npm --prefix backend/gateway-service run tm:import --",
     "db:init": "npm --prefix backend/gateway-service run db:init"
   },
   "author": "",

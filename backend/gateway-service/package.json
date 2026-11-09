@@ -7,6 +7,7 @@
     "dev": "node --watch src/server.js",
     "test": "node --test",
     "tm:check": "node scripts/ticketmaster-check.js",
+    "tm:import": "node scripts/ticketmaster-import.js",
     "db:init": "node scripts/db-init.js"
   },
   "dependencies": {

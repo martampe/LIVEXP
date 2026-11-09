@@ -7,7 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 if (!process.env.JWT_SECRET) {
-  throw new Error('Missing JWT_SECRET environment variable (see .env.example)');
+  throw new Error('Missing JWT_SECRET environment variable (see .env)');
 }
 
 const config = {

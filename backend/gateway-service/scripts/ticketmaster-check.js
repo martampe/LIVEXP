@@ -7,7 +7,7 @@
 //   npm run tm:check -- --city=Madrid --save         # además los guarda en la tabla concerts
 import { parseArgs } from 'node:util';
 import { searchMusicEvents } from '../src/service/ticketmasterService.js';
-import { mapTicketmasterEvent } from '../src/mapper/concertMapper.js';
+import { mapTicketmasterEvent, shouldImport } from '../src/mapper/concertMapper.js';
 
 const { values: args } = parseArgs({
   options: {
@@ -48,7 +48,7 @@ try {
     const { upsertConcerts } = await import('../src/repository/concertRepository.js');
     const { default: db } = await import('../src/db/db.js');
     try {
-      const { inserted, updated } = await upsertConcerts(concerts);
+      const { inserted, updated } = await upsertConcerts(concerts.filter(shouldImport));
       console.log(`\n💾 Saved to concerts: ${inserted} new, ${updated} updated`);
     } finally {
       await db.close();
