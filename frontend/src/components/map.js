@@ -1,4 +1,4 @@
-import { getConcerts } from '../service/api.js';
+import { getConcerts, getGenres } from '../service/api.js';
 
 // Pantalla principal (#/map): mapa Leaflet + buscador + lista de resultados.
 // Leaflet se carga como script global (window.L) desde index.html.
@@ -271,11 +271,17 @@ export function setupMapView() {
 
   const input = document.getElementById('search-input');
   const list = document.getElementById('results-list');
+  const filtersBtn = document.getElementById('filters-btn');
+  const filtersForm = document.getElementById('filters-form');
+  const filtersBadge = document.getElementById('filters-badge');
+  const filtersMessage = document.getElementById('filters-message');
+  const genreSelect = document.getElementById('filter-genre');
 
   let map = null;
   let markers = null;
   let pinIcon = null;
   let requestId = 0; // para ignorar respuestas de búsquedas anteriores que lleguen tarde
+  let filters = {}; // filtros aplicados (los del panel solo cuentan al pulsar "Apply")
 
   function showMessage(text) {
     list.replaceChildren(el('li', 'results__empty', text));
@@ -286,7 +292,9 @@ export function setupMapView() {
     markers.clearLayers();
 
     if (concerts.length === 0) {
-      showMessage('No concerts found. Try another artist or city.');
+      showMessage(Object.keys(filters).length
+        ? 'No concerts found. Try another search or change the filters.'
+        : 'No concerts found. Try another artist or city.');
       return;
     }
 
@@ -345,7 +353,7 @@ export function setupMapView() {
   async function runSearch(query) {
     const id = ++requestId;
     try {
-      const concerts = await getConcerts(query);
+      const concerts = await getConcerts(query, filters);
       if (id === requestId) render(concerts);
     } catch (err) {
       if (id === requestId) showMessage(err.message || 'Could not load concerts. Please try again.');
@@ -371,9 +379,81 @@ export function setupMapView() {
     if (map) runSearch(input.value);
   });
 
-  document.getElementById('filters-btn').addEventListener('click', () => {
-    // TODO: abrir el panel de filtros (rango de fechas, rango de precios)
+  // ---- Filtros ----
+
+  function toggleFilters(open = filtersForm.hidden) {
+    filtersForm.hidden = !open;
+    filtersBtn.setAttribute('aria-expanded', String(open));
+    if (open) filtersForm.querySelector('input, select')?.focus();
+  }
+
+  // Lee el panel: solo los campos rellenos. Devuelve { value } o { error } (mismas reglas que el backend).
+  function readFilters() {
+    const data = Object.fromEntries(
+      [...new FormData(filtersForm)].map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== ''),
+    );
+    if (data.from && data.to && data.from > data.to) return { error: '"From" must be before "To".' };
+    return { value: data };
+  }
+
+  // Número de filtros activos sobre el botón (el rango de fechas cuenta como uno).
+  function updateBadge() {
+    const count = [
+      filters.from || filters.to,
+      filters.genre,
+    ].filter(Boolean).length;
+    filtersBadge.textContent = count || '';
+    filtersBadge.hidden = !count;
+    filtersBtn.setAttribute('aria-label', count ? `Filters (${count} active)` : 'Filters');
+  }
+
+  function applyFilters(next) {
+    filters = next;
+    filtersMessage.textContent = '';
+    updateBadge();
+    if (map) runSearch(input.value);
+  }
+
+  filtersBtn.addEventListener('click', () => toggleFilters());
+
+  filtersForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const { value, error } = readFilters();
+    if (error) {
+      filtersMessage.textContent = error;
+      return;
+    }
+    applyFilters(value);
   });
+
+  document.getElementById('filters-clear').addEventListener('click', () => {
+    filtersForm.reset();
+    applyFilters({});
+  });
+
+  // Escape cierra el panel y devuelve el foco al botón.
+  filtersForm.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    toggleFilters(false);
+    filtersBtn.focus();
+  });
+
+  // No tiene sentido buscar conciertos pasados: el calendario empieza hoy.
+  function setMinDates() {
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((n) => String(n).padStart(2, '0')).join('-');
+    filtersForm.querySelectorAll('input[type="date"]').forEach((i) => { i.min = today; });
+  }
+
+  // Si no se pueden cargar los géneros, el desplegable se queda solo con "All genres".
+  async function loadGenres() {
+    try {
+      for (const genre of await getGenres()) genreSelect.append(new Option(genre, genre));
+    } catch {
+      /* el resto de filtros sigue funcionando */
+    }
+  }
 
   // El mapa se crea la primera vez que se muestra la vista: Leaflet necesita que el
   // contenedor tenga tamaño, y mientras la vista tiene "hidden" mide 0×0.
@@ -388,6 +468,8 @@ export function setupMapView() {
       return;
     }
     initMap();
+    setMinDates();
+    loadGenres();
     runSearch('');
   });
 }

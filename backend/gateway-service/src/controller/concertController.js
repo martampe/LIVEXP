@@ -1,6 +1,5 @@
-import { findUpcomingConcerts } from '../repository/concertRepository.js';
-
-const Q_MAX = 100;
+import { findUpcomingConcerts, findUpcomingGenres } from '../repository/concertRepository.js';
+import { validateConcertFilters } from '../validation/concertValidation.js';
 
 // pg devuelve NUMERIC como string (para no perder precisión); para precios basta con number.
 const toNumberOrNull = (v) => (v === null || v === undefined ? null : Number(v));
@@ -24,19 +23,29 @@ const publicConcert = (row) => ({
   imageUrl: row.image_url,
 });
 
-// GET /api/v1/concerts?q=texto  (q opcional: artista, concierto o ciudad)
+// GET /api/v1/concerts?q=&from=&to=&genre=  (todos opcionales)
+//   q: artista, concierto o ciudad · from/to: YYYY-MM-DD
 export const listConcerts = async (req, res) => {
-  // ?q=a&q=b llega como array: solo aceptamos un string.
-  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  if (q.length > Q_MAX) {
-    return res.status(400).json({ error: `Search cannot exceed ${Q_MAX} characters` });
+  const { errors, value } = validateConcertFilters(req.query);
+  if (errors.length) {
+    return res.status(400).json({ error: errors[0], errors });
   }
 
   try {
-    const rows = await findUpcomingConcerts({ q });
+    const rows = await findUpcomingConcerts(value);
     return res.json({ concerts: rows.map(publicConcert) });
   } catch (error) {
     console.error('List concerts error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// GET /api/v1/concerts/genres  → géneros disponibles para el filtro del mapa
+export const listGenres = async (req, res) => {
+  try {
+    return res.json({ genres: await findUpcomingGenres() });
+  } catch (error) {
+    console.error('List genres error:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 };

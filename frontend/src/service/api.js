@@ -38,16 +38,35 @@ export async function loginUser(email, password) {
   return data;
 }
 
-// Próximos conciertos con coordenadas, para el mapa. q (opcional) busca por artista o ciudad.
-export async function getConcerts(q = '') {
-  const query = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+// GET que devuelve JSON. Lanza un Error con el mensaje del backend si la respuesta no es 2xx.
+async function getJson(path, fallbackError) {
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}/concerts${query}`);
+    response = await fetch(`${API_BASE_URL}${path}`);
   } catch {
     throw new Error('Cannot reach the server. Please try again later.');
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Could not load concerts');
+  if (!response.ok) throw new Error(data.error || fallbackError);
+  return data;
+}
+
+// Próximos conciertos con coordenadas, para el mapa.
+// q (opcional) busca por artista o ciudad. filters: { from, to, genre },
+// todos opcionales; los vacíos no se envían.
+export async function getConcerts(q = '', filters = {}) {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== '' && value !== null && value !== undefined) params.set(key, value);
+  }
+  const query = params.size ? `?${params}` : '';
+  const data = await getJson(`/concerts${query}`, 'Could not load concerts');
   return data.concerts;
+}
+
+// Géneros disponibles para el filtro del mapa.
+export async function getGenres() {
+  const data = await getJson('/concerts/genres', 'Could not load genres');
+  return data.genres;
 }

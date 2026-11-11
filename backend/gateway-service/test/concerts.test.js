@@ -89,6 +89,48 @@ test('GET /concerts?q=: 400 si la búsqueda es demasiado larga (sin tocar la BD)
   assert.equal(queries.length, 0);
 });
 
+test('GET /concerts: aplica los filtros de fecha y género como parámetros', async () => {
+  const res = await request(app).get('/api/v1/concerts').query({
+    q: 'rock', from: '2026-12-01', to: '2026-12-31', genre: 'Rock',
+  });
+
+  assert.equal(res.status, 200);
+  const { text, params } = queries[0];
+  assert.match(text, /start_date >= \$3::date/);
+  assert.match(text, /start_date <= \$4::date/);
+  assert.match(text, /LOWER\(genre\) = LOWER\(\$5\)/);
+  assert.deepEqual(params.slice(2), ['2026-12-01', '2026-12-31', 'Rock']);
+});
+
+test('GET /concerts: filtros vacíos se ignoran', async () => {
+  const res = await request(app).get('/api/v1/concerts?from=&to=&genre=');
+  assert.equal(res.status, 200);
+  assert.equal(queries[0].params.length, 1); // solo el LIMIT
+});
+
+test('GET /concerts: 400 con filtros no válidos (sin tocar la BD)', async () => {
+  const invalid = [
+    { from: '12/01/2026' },
+    { to: '2026-02-30' },
+    { from: '2026-12-31', to: '2026-12-01' },
+    { genre: 'x'.repeat(101) },
+  ];
+  for (const query of invalid) {
+    const res = await request(app).get('/api/v1/concerts').query(query);
+    assert.equal(res.status, 400, JSON.stringify(query));
+    assert.ok(res.body.error, JSON.stringify(query));
+  }
+  assert.equal(queries.length, 0);
+});
+
+test('GET /concerts/genres: devuelve los géneros disponibles', async () => {
+  fakeDb(() => ({ rows: [{ genre: 'Pop' }, { genre: 'Rock' }] }));
+  const res = await request(app).get('/api/v1/concerts/genres');
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.genres, ['Pop', 'Rock']);
+  assert.match(queries[0].text, /start_date >= CURRENT_DATE/);
+});
+
 test('GET /concerts: sin conciertos -> lista vacía', async () => {
   const res = await request(app).get('/api/v1/concerts');
   assert.equal(res.status, 200);

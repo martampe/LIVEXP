@@ -47,17 +47,31 @@ const likePattern = (text) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
 /**
  * Próximos conciertos (de hoy en adelante) que tienen coordenadas, para pintarlos en el mapa.
- * Si se pasa `q`, filtra por artista, nombre del concierto o ciudad.
+ * Filtros (todos opcionales):
+ *  - q: texto en artista, nombre del concierto o ciudad
+ *  - from / to: rango de fechas (YYYY-MM-DD, ambos incluidos)
+ *  - genre: género exacto (sin distinguir mayúsculas)
  * start_date y start_local_time se formatean en SQL para que pg no los convierta a Date de JS
  * (y no aparezcan desplazados por la zona horaria del servidor).
  */
-export async function findUpcomingConcerts({ q } = {}) {
+export async function findUpcomingConcerts({ q, from, to, genre } = {}) {
   const params = [MAP_LIMIT];
-  let search = '';
+  const conditions = [];
+  // Añade el valor como parámetro y devuelve su marcador ($2, $3...).
+  const param = (value) => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+
   if (q) {
-    params.push(likePattern(q));
-    search = 'AND (artist ILIKE $2 OR name ILIKE $2 OR city ILIKE $2)';
+    const p = param(likePattern(q));
+    conditions.push(`(artist ILIKE ${p} OR name ILIKE ${p} OR city ILIKE ${p})`);
   }
+  if (from) conditions.push(`start_date >= ${param(from)}::date`);
+  if (to) conditions.push(`start_date <= ${param(to)}::date`);
+  if (genre) conditions.push(`LOWER(genre) = LOWER(${param(genre)})`);
+
+  const filters = conditions.map((c) => `AND ${c}`).join(' ');
 
   const { rows } = await db.query(
     `SELECT concert_id, name, artist, genre,
@@ -68,10 +82,23 @@ export async function findUpcomingConcerts({ q } = {}) {
      FROM concerts
      WHERE start_date >= CURRENT_DATE
        AND latitude IS NOT NULL AND longitude IS NOT NULL
-       ${search}
+       ${filters}
      ORDER BY start_date, start_local_time NULLS LAST
      LIMIT $1`,
     params
   );
   return rows;
+}
+
+/** Géneros de los próximos conciertos del mapa (para el desplegable de filtros), ordenados. */
+export async function findUpcomingGenres() {
+  const { rows } = await db.query(
+    `SELECT DISTINCT genre
+     FROM concerts
+     WHERE start_date >= CURRENT_DATE
+       AND latitude IS NOT NULL AND longitude IS NOT NULL
+       AND genre IS NOT NULL
+     ORDER BY genre`
+  );
+  return rows.map((r) => r.genre);
 }
