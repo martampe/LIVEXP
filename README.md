@@ -23,6 +23,21 @@ db/init.sql                esquema de la base de datos
    ```
 4. Abre `http://localhost:5500/asset/index.html`.
 
+## Docker (local)
+
+Levanta la base de datos, la API y la web en contenedores propios (proyecto `livexp`):
+
+```
+docker compose up -d --build                              # arrancar (la 1ª vez crea el esquema)
+docker compose exec api node scripts/ticketmaster-import.js   # importar conciertos
+docker compose down                                       # parar (los datos se conservan)
+```
+
+- App: `http://localhost:8080` (nginx sirve el frontend y reenvía `/api` a la API).
+- BD (pgAdmin): `127.0.0.1:5433`, usuario/contraseña/BD `livexp`.
+- La API usa los secretos de `backend/gateway-service/.env` (JWT, Ticketmaster); la conexión a la BD la fija `docker-compose.yml`.
+- `docker compose down -v` borra también los datos de la BD.
+
 ## Ticketmaster
 
 ```

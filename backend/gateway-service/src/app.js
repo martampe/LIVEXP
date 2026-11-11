@@ -14,7 +14,7 @@ app.use(express.json({ limit: '10kb' }));
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/concerts', concertRoutes);
 
-// Health check (para Docker / AWS / monitorización)
+// Health check (para Docker / monitorización)
 app.get('/health', async (req, res) => {
   try {
     await db.checkConnection();

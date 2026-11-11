@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:3000/api/v1';
+import { API_BASE_URL } from '../config.js';
 
 // Petición POST con JSON. Lanza un Error con el mensaje del backend si la respuesta no es 2xx.
 async function postJson(path, body, fallbackError) {
