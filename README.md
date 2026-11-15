@@ -1,51 +1,51 @@
 # LIVEXP
 
-Buscador de conciertos con mapa interactivo. En construcción; de momento incluye registro y login de usuarios e importación de conciertos desde Ticketmaster.
+Concert finder with an interactive map. Work in progress; for now it includes user registration and login, and importing concerts from Ticketmaster.
 
-## Estructura
+## Structure
 
 ```
 backend/gateway-service/   API Gateway (Node.js + Express)
-backend/python-service/    analítica e IA (FastAPI, pendiente)
+backend/python-service/    analytics and AI (FastAPI, pending)
 frontend/                  SPA (HTML + JS)
-db/init.sql                esquema de la base de datos
+db/init.sql                database schema
 ```
 
-## Puesta en marcha
+## Getting started
 
-1. Crea la base de datos en PostgreSQL y aplica `db/init.sql`.
-2. Copia `backend/gateway-service/.env` como `.env` y rellena los valores.
-3. Desde la raíz:
+1. Create the database in PostgreSQL and apply `db/init.sql`.
+2. Copy `backend/gateway-service/.env` as `.env` and fill in the values.
+3. From the root folder:
    ```
-   npm run setup   # instalar dependencias (solo la primera vez)
-   npm run dev     # backend (puerto 3000) + frontend (puerto 5500)
+   npm run setup   # install dependencies (first time only)
+   npm run dev     # backend (port 3000) + frontend (port 5500)
    npm test        # tests
    ```
-4. Abre `http://localhost:5500/asset/index.html`.
+4. Open `http://localhost:5500/asset/index.html`.
 
 ## Docker (local)
 
-Levanta la base de datos, la API y la web en contenedores propios (proyecto `livexp`):
+Runs the database, the API and the web app in their own containers (project `livexp`):
 
 ```
-docker compose up -d --build                              # arrancar (la 1ª vez crea el esquema)
-docker compose exec api node scripts/ticketmaster-import.js   # importar conciertos
-docker compose down                                       # parar (los datos se conservan)
+docker compose up -d --build                              # start (the first time it creates the schema)
+docker compose exec api node scripts/ticketmaster-import.js   # import concerts
+docker compose down                                       # stop (data is kept)
 ```
 
-- App: `http://localhost:8080` (nginx sirve el frontend y reenvía `/api` a la API).
-- BD (pgAdmin): `127.0.0.1:5433`, usuario/contraseña/BD `livexp`.
-- La API usa los secretos de `backend/gateway-service/.env` (JWT, Ticketmaster); la conexión a la BD la fija `docker-compose.yml`.
-- `docker compose down -v` borra también los datos de la BD.
+- App: `http://localhost:8080` (nginx serves the frontend and forwards `/api` to the API).
+- DB (pgAdmin): `127.0.0.1:5433`, user/password/DB `livexp`.
+- The API uses the secrets in `backend/gateway-service/.env` (JWT, Ticketmaster); the DB connection is set by `docker-compose.yml`.
+- `docker compose down -v` also deletes the DB data.
 
 ## Ticketmaster
 
 ```
-npm run tm:check -- --city=Bilbao          # muestra conciertos
-npm run tm:check -- --city=Bilbao --save   # y los guarda en la BD
-npm run tm:import                          # importa todos los de España (próximos 24 meses)
+npm run tm:check -- --city=Bilbao          # show concerts
+npm run tm:check -- --city=Bilbao --save   # and save them to the DB
+npm run tm:import                          # import all concerts in Spain (next 24 months)
 ```
 
-`tm:import` pide mes a mes porque Ticketmaster solo deja recorrer 1000 resultados por búsqueda.
-Se puede repetir sin duplicar: actualiza los que ya existen. Conviene ejecutarlo cada cierto tiempo
-para tener conciertos nuevos y cancelaciones al día.
+`tm:import` fetches month by month because Ticketmaster only lets you page through 1000 results per search.
+It can be run again without creating duplicates: existing concerts are updated. It's worth running it from time
+to time to keep new concerts and cancellations up to date.
