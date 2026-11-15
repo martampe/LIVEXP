@@ -1,6 +1,11 @@
 # LIVEXP
 
-Concert finder with an interactive map. Work in progress; for now it includes user registration and login, and importing concerts from Ticketmaster.
+Concert finder with an interactive map. Work in progress; for now it includes:
+
+- User registration, login and logout (JWT); the map and the API require being logged in.
+- Importing concerts from Ticketmaster.
+- Interactive map with venue pins, search by artist or city, and filters by date and genre.
+- Favourite concerts saved per user, with an "Only my favorites" filter.
 
 ## Structure
 
@@ -14,7 +19,7 @@ db/init.sql                database schema
 ## Getting started
 
 1. Create the database in PostgreSQL and apply `db/init.sql`.
-2. Copy `backend/gateway-service/.env` as `.env` and fill in the values.
+2. Copy `backend/gateway-service/.env.example` as `backend/gateway-service/.env` and fill in the values.
 3. From the root folder:
    ```
    npm run setup   # install dependencies (first time only)
