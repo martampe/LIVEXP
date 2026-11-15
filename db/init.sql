@@ -1,5 +1,5 @@
 -- LiveXP · esquema inicial
--- Tablas: users, concerts. El resto se añadirán en sus fases.
+-- Tablas: users, concerts, user_favorites. El resto se añadirán en sus fases.
 -- Es seguro volver a ejecutarlo: todo usa IF NOT EXISTS.
 -- Ejecutar con:  psql -U postgres -d livehub -f db/init.sql
 
@@ -50,3 +50,11 @@ CREATE TABLE IF NOT EXISTS concerts (
 
 CREATE INDEX IF NOT EXISTS idx_concerts_start_date ON concerts (start_date);
 CREATE INDEX IF NOT EXISTS idx_concerts_city       ON concerts (city);
+
+-- Conciertos favoritos de cada usuario. Si se borra el usuario o el concierto, se borra el favorito.
+CREATE TABLE IF NOT EXISTS user_favorites (
+    user_id    UUID      NOT NULL REFERENCES users (user_id)       ON DELETE CASCADE,
+    concert_id UUID      NOT NULL REFERENCES concerts (concert_id) ON DELETE CASCADE,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, concert_id)
+);

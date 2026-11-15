@@ -131,12 +131,13 @@
       <h1 class="logo">LIVEXP</h1>
       <p class="tagline">Find concerts, explore live music on the map, and get AI recommendations tailored to your taste.</p>
 
-      <a class="user-btn" href="#/login" aria-label="Log in or create an account">
-        <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-          <circle cx="50" cy="38" r="17" fill="#fff"/>
-          <path d="M18 88c0-17 14-29 32-29s32 12 32 29z" fill="#fff"/>
+      <!-- Cerrar sesión (ver components/logout.js) -->
+      <button type="button" class="user-btn" id="logout-btn" aria-label="Log out" title="Log out">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M14 8l4 4-4 4M18 12H9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-      </a>
+      </button>
     </header>
 
     <div class="layout">
@@ -190,6 +191,11 @@
             <select name="genre" id="filter-genre">
               <option value="">All genres</option>
             </select>
+          </label>
+
+          <label class="filters__check filters__group">
+            <input type="checkbox" name="favorites" value="true" id="filter-favorites">
+            <span>Only my favorites</span>
           </label>
 
           <p class="filters__message" id="filters-message" role="alert"></p>

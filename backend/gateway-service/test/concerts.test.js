@@ -1,6 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 
 process.env.JWT_SECRET = 'test-secret';
 
@@ -18,6 +19,10 @@ const fakeDb = (impl) => {
 };
 
 beforeEach(() => fakeDb(() => ({ rows: [] })));
+
+// Las rutas de conciertos exigen sesión: get() hace la petición con un token válido.
+const token = jwt.sign({ userId: 'uuid-1', email: 'marta@example.com' }, 'test-secret', { expiresIn: '1h' });
+const get = (url) => request(app).get(url).set('Authorization', `Bearer ${token}`);
 
 const ROW = {
   concert_id: '0b5e8a52-4c1f-4a8e-9d3b-1f2e3d4c5b6a',
@@ -40,7 +45,7 @@ const ROW = {
 test('GET /concerts: devuelve los próximos conciertos en formato público', async () => {
   fakeDb(() => ({ rows: [ROW] }));
 
-  const res = await request(app).get('/api/v1/concerts');
+  const res = await get('/api/v1/concerts');
 
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.concerts, [{
@@ -66,7 +71,7 @@ test('GET /concerts: devuelve los próximos conciertos en formato público', asy
 });
 
 test('GET /concerts?q=: busca por artista, concierto o ciudad (como parámetro, escapando comodines)', async () => {
-  const res = await request(app).get('/api/v1/concerts').query({ q: "  50%_Bil'; DROP TABLE users;-- " });
+  const res = await get('/api/v1/concerts').query({ q: "  50%_Bil'; DROP TABLE users;-- " });
 
   assert.equal(res.status, 200);
   const { text, params } = queries[0];
@@ -77,20 +82,20 @@ test('GET /concerts?q=: busca por artista, concierto o ciudad (como parámetro, 
 
 test('GET /concerts: sin q (o q repetido) no filtra por texto', async () => {
   for (const url of ['/api/v1/concerts', '/api/v1/concerts?q=', '/api/v1/concerts?q=a&q=b']) {
-    const res = await request(app).get(url);
+    const res = await get(url);
     assert.equal(res.status, 200, url);
     assert.equal(queries.at(-1).params.length, 1, url); // solo el LIMIT
   }
 });
 
 test('GET /concerts?q=: 400 si la búsqueda es demasiado larga (sin tocar la BD)', async () => {
-  const res = await request(app).get('/api/v1/concerts').query({ q: 'x'.repeat(101) });
+  const res = await get('/api/v1/concerts').query({ q: 'x'.repeat(101) });
   assert.equal(res.status, 400);
   assert.equal(queries.length, 0);
 });
 
 test('GET /concerts: aplica los filtros de fecha y género como parámetros', async () => {
-  const res = await request(app).get('/api/v1/concerts').query({
+  const res = await get('/api/v1/concerts').query({
     q: 'rock', from: '2026-12-01', to: '2026-12-31', genre: 'Rock',
   });
 
@@ -103,7 +108,7 @@ test('GET /concerts: aplica los filtros de fecha y género como parámetros', as
 });
 
 test('GET /concerts: filtros vacíos se ignoran', async () => {
-  const res = await request(app).get('/api/v1/concerts?from=&to=&genre=');
+  const res = await get('/api/v1/concerts?from=&to=&genre=');
   assert.equal(res.status, 200);
   assert.equal(queries[0].params.length, 1); // solo el LIMIT
 });
@@ -116,7 +121,7 @@ test('GET /concerts: 400 con filtros no válidos (sin tocar la BD)', async () =>
     { genre: 'x'.repeat(101) },
   ];
   for (const query of invalid) {
-    const res = await request(app).get('/api/v1/concerts').query(query);
+    const res = await get('/api/v1/concerts').query(query);
     assert.equal(res.status, 400, JSON.stringify(query));
     assert.ok(res.body.error, JSON.stringify(query));
   }
@@ -125,14 +130,14 @@ test('GET /concerts: 400 con filtros no válidos (sin tocar la BD)', async () =>
 
 test('GET /concerts/genres: devuelve los géneros disponibles', async () => {
   fakeDb(() => ({ rows: [{ genre: 'Pop' }, { genre: 'Rock' }] }));
-  const res = await request(app).get('/api/v1/concerts/genres');
+  const res = await get('/api/v1/concerts/genres');
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.genres, ['Pop', 'Rock']);
   assert.match(queries[0].text, /start_date >= CURRENT_DATE/);
 });
 
 test('GET /concerts: sin conciertos -> lista vacía', async () => {
-  const res = await request(app).get('/api/v1/concerts');
+  const res = await get('/api/v1/concerts');
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.concerts, []);
 });
@@ -144,10 +149,53 @@ test('GET /concerts: 500 si falla la BD', async () => {
   const original = console.error;
   console.error = () => {};
   try {
-    const res = await request(app).get('/api/v1/concerts');
+    const res = await get('/api/v1/concerts');
     assert.equal(res.status, 500);
     assert.equal(res.body.error, 'Internal server error');
   } finally {
     console.error = original;
   }
+});
+
+test('GET /concerts y /genres: 401 sin token (sin tocar la BD)', async () => {
+  for (const url of ['/api/v1/concerts', '/api/v1/concerts/genres']) {
+    const res = await request(app).get(url);
+    assert.equal(res.status, 401, url);
+  }
+  assert.equal(queries.length, 0);
+});
+
+test('GET /concerts: 403 con token inválido, caducado o firmado con otro secreto (sin tocar la BD)', async () => {
+  const invalid = [
+    'not-a-jwt',
+    jwt.sign({ userId: 'uuid-1' }, 'test-secret', { expiresIn: -10 }),
+    jwt.sign({ userId: 'uuid-1' }, 'otro-secreto'),
+  ];
+  for (const bad of invalid) {
+    const res = await request(app).get('/api/v1/concerts').set('Authorization', `Bearer ${bad}`);
+    assert.equal(res.status, 403, bad);
+  }
+  assert.equal(queries.length, 0);
+});
+
+test('GET /concerts?favorites=true: solo los favoritos del usuario del token', async () => {
+  const res = await get('/api/v1/concerts?favorites=true');
+  assert.equal(res.status, 200);
+  const { text, params } = queries[0];
+  assert.match(text, /concert_id IN \(SELECT concert_id FROM user_favorites WHERE user_id = \$2\)/);
+  assert.equal(params[1], 'uuid-1'); // userId del token
+});
+
+test('GET /concerts?favorites=false (o vacío): no filtra por favoritos', async () => {
+  for (const url of ['/api/v1/concerts?favorites=false', '/api/v1/concerts?favorites=']) {
+    const res = await get(url);
+    assert.equal(res.status, 200, url);
+    assert.doesNotMatch(queries.at(-1).text, /user_favorites/, url);
+  }
+});
+
+test('GET /concerts?favorites=: 400 con un valor que no es true/false', async () => {
+  const res = await get('/api/v1/concerts?favorites=yes');
+  assert.equal(res.status, 400);
+  assert.equal(queries.length, 0);
 });

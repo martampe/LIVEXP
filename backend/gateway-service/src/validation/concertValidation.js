@@ -1,4 +1,5 @@
 // Validación de los filtros de GET /api/v1/concerts.
+// favorites=true: solo los favoritos del usuario de la sesión.
 // Todos son opcionales; un parámetro vacío (?genre=) cuenta como "sin filtro".
 
 export const Q_MAX = 100;
@@ -22,10 +23,15 @@ export function validateConcertFilters(query = {}) {
   const from = asString(query.from);
   const to = asString(query.to);
   const genre = asString(query.genre);
+  const favorites = asString(query.favorites);
   const errors = [];
 
   if (q.length > Q_MAX) errors.push(`Search cannot exceed ${Q_MAX} characters`);
   if (genre.length > GENRE_MAX) errors.push(`Genre cannot exceed ${GENRE_MAX} characters`);
+
+  if (favorites && favorites !== 'true' && favorites !== 'false') {
+    errors.push('"favorites" must be true or false');
+  }
 
   if (from && !isValidDate(from)) errors.push('"from" must be a date in YYYY-MM-DD format');
   if (to && !isValidDate(to)) errors.push('"to" must be a date in YYYY-MM-DD format');
@@ -41,6 +47,7 @@ export function validateConcertFilters(query = {}) {
       from: from || null,
       to: to || null,
       genre: genre || null,
+      favoritesOnly: favorites === 'true',
     },
   };
 }

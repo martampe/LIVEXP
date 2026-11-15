@@ -1,16 +1,33 @@
+import { isLoggedIn } from './service/session.js';
+
 // Router muy simple basado en el hash de la URL (#/login, #/register, #/map).
 // Cada ruta corresponde a un <section class="view" id="view-NOMBRE"> de index.html.
 // Para añadir una vista nueva: crea <section id="view-NOMBRE"> y añade 'NOMBRE' aquí.
 const ROUTES = ['login', 'register', 'map'];
-const DEFAULT_ROUTE = 'login';
+// Vistas que exigen sesión iniciada; sin sesión se redirige al login.
+const PROTECTED_ROUTES = ['map'];
+// Vistas para quien no tiene sesión; con sesión se redirige al mapa.
+const GUEST_ROUTES = ['login', 'register'];
 
-const currentRoute = () => {
+const requestedRoute = () => {
   const name = location.hash.replace(/^#\/?/, '');
-  return ROUTES.includes(name) ? name : DEFAULT_ROUTE;
+  return ROUTES.includes(name) ? name : null;
 };
 
+// Ruta que se muestra realmente, según la pedida y si hay sesión.
+function resolveRoute() {
+  const loggedIn = isLoggedIn();
+  const route = requestedRoute() ?? (loggedIn ? 'map' : 'login');
+  if (!loggedIn && PROTECTED_ROUTES.includes(route)) return 'login';
+  if (loggedIn && GUEST_ROUTES.includes(route)) return 'map';
+  return route;
+}
+
 function render({ moveFocus }) {
-  const route = currentRoute();
+  const route = resolveRoute();
+  // Si hubo redirección, se corrige la URL sin añadir una entrada al historial
+  // (así "Atrás" no vuelve a la ruta que nos ha redirigido).
+  if (requestedRoute() !== route) history.replaceState(null, '', `#/${route}`);
 
   document.querySelectorAll('.view').forEach((view) => {
     view.hidden = view.id !== `view-${route}`;

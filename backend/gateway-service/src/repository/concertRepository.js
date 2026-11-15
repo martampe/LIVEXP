@@ -51,10 +51,11 @@ const likePattern = (text) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
  *  - q: texto en artista, nombre del concierto o ciudad
  *  - from / to: rango de fechas (YYYY-MM-DD, ambos incluidos)
  *  - genre: género exacto (sin distinguir mayúsculas)
+ *  - favoritesOf: id de usuario -> solo sus conciertos favoritos
  * start_date y start_local_time se formatean en SQL para que pg no los convierta a Date de JS
  * (y no aparezcan desplazados por la zona horaria del servidor).
  */
-export async function findUpcomingConcerts({ q, from, to, genre } = {}) {
+export async function findUpcomingConcerts({ q, from, to, genre, favoritesOf } = {}) {
   const params = [MAP_LIMIT];
   const conditions = [];
   // Añade el valor como parámetro y devuelve su marcador ($2, $3...).
@@ -70,6 +71,9 @@ export async function findUpcomingConcerts({ q, from, to, genre } = {}) {
   if (from) conditions.push(`start_date >= ${param(from)}::date`);
   if (to) conditions.push(`start_date <= ${param(to)}::date`);
   if (genre) conditions.push(`LOWER(genre) = LOWER(${param(genre)})`);
+  if (favoritesOf) {
+    conditions.push(`concert_id IN (SELECT concert_id FROM user_favorites WHERE user_id = ${param(favoritesOf)})`);
+  }
 
   const filters = conditions.map((c) => `AND ${c}`).join(' ');
 

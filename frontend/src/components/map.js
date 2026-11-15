@@ -1,4 +1,4 @@
-import { getConcerts, getGenres } from '../service/api.js';
+import { getConcerts, getGenres, getFavorites, setFavorite } from '../service/api.js';
 
 // Pantalla principal (#/map): mapa Leaflet + buscador + lista de resultados.
 // Leaflet se carga como script global (window.L) desde index.html.
@@ -10,6 +10,67 @@ const PIN_SVG =
 
 const STAR_SVG =
   '<svg class="concert__star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1C12.8 8 16 11.2 23 12 16 12.8 12.8 16 12 23 11.2 16 8 12.8 1 12 8 11.2 11.2 8 12 1z" fill="currentColor"/></svg>';
+
+const HEART_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 4.4 2.5h1.8c.8-1.3 2.2-2.5 4.4-2.5 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>';
+
+// Ids de los conciertos favoritos del usuario (se cargan al abrir el mapa).
+const favoriteIds = new Set();
+
+// Marca los corazones de la lista lateral: cada línea lleva en data-concert-ids los conciertos
+// que representa, y su corazón se ve si alguno es favorito.
+function refreshFavoriteMarks() {
+  document.querySelectorAll('[data-concert-ids]').forEach((node) => {
+    const ids = node.dataset.concertIds.split(' ');
+    node.querySelector('.fav-mark').hidden = !ids.some((id) => favoriteIds.has(id));
+  });
+}
+
+function favoriteMark() {
+  const mark = el('span', 'fav-mark');
+  mark.innerHTML = HEART_SVG; // SVG fijo nuestro, no datos de la API
+  mark.hidden = true;
+  return mark;
+}
+
+// Botón ♥ del popup para el concierto que devuelve getConcert() (cambia con el desplegable de fechas).
+// Devuelve { node, update }: update() lo redibuja para el concierto actual.
+function favoriteButton(getConcert, errorEl) {
+  const btn = el('button', 'fav-btn');
+  btn.type = 'button';
+  btn.innerHTML = HEART_SVG; // SVG fijo nuestro, no datos de la API
+  const text = el('span', 'fav-btn__text');
+  btn.append(text);
+
+  const update = () => {
+    const c = getConcert();
+    const on = favoriteIds.has(c.id);
+    btn.setAttribute('aria-pressed', String(on));
+    text.textContent = on ? 'Saved' : 'Save';
+    btn.setAttribute('aria-label', `${on ? 'Remove from' : 'Add to'} favorites: ${concertTitle(c)}, ${formatDate(c.date, c.time)}`);
+  };
+
+  btn.addEventListener('click', async () => {
+    const c = getConcert();
+    const on = !favoriteIds.has(c.id);
+    errorEl.textContent = '';
+    btn.disabled = true;
+    try {
+      await setFavorite(c.id, on);
+      if (on) favoriteIds.add(c.id);
+      else favoriteIds.delete(c.id);
+      refreshFavoriteMarks();
+    } catch (err) {
+      errorEl.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+      update();
+    }
+  });
+
+  update();
+  return { node: btn, update };
+}
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const shortDateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -124,7 +185,14 @@ function venuePopup(concerts, selectedId) {
 
     const priceEl = el('div', 'popup__price');
     const link = ticketsLink(first.url);
+    const errorEl = el('p', 'popup__error');
+    errorEl.setAttribute('role', 'alert');
+    let current = first;
+    const fav = favoriteButton(() => current, errorEl);
     const showDetails = (c) => {
+      current = c;
+      fav.update();
+      errorEl.textContent = '';
       priceEl.textContent = formatPrice(c) ?? '';
       priceEl.hidden = !priceEl.textContent;
       const safe = safeUrl(c.url);
@@ -143,9 +211,10 @@ function venuePopup(concerts, selectedId) {
       item.append(select);
     }
 
-    const current = artistConcerts.find((c) => c.id === selectedId) ?? first;
-    showDetails(current);
-    item.append(priceEl, link);
+    showDetails(artistConcerts.find((c) => c.id === selectedId) ?? first);
+    const actions = el('div', 'popup__actions');
+    actions.append(link, fav.node);
+    item.append(priceEl, actions, errorEl);
     list.append(item);
   }
   box.append(list);
@@ -208,12 +277,16 @@ function placesLabel(concerts) {
 }
 
 // Botón de la lista: miniatura (o estrella si no hay imagen), nombre, lugar y fecha(s).
-function concertButton({ title, place, meta, imageUrl }) {
+// ids: conciertos que representa (para el corazón de favoritos, ver refreshFavoriteMarks).
+function concertButton({ title, place, meta, imageUrl, ids }) {
   const btn = el('button', 'concert');
   btn.type = 'button';
+  btn.dataset.concertIds = ids.join(' ');
+  const name = el('span', 'concert__name', title);
+  name.append(favoriteMark());
   btn.append(
     concertImage(imageUrl, 'concert__thumb', starIcon),
-    el('span', 'concert__name', title),
+    name,
     el('span', 'concert__place', place),
     el('span', 'concert__meta', meta),
   );
@@ -227,6 +300,7 @@ function singleItem(c, goTo) {
     place: [c.venue, c.city].filter(Boolean).join(', '),
     meta: [formatShortDate(c.date), formatPrice(c)].filter(Boolean).join(' · '),
     imageUrl: c.imageUrl,
+    ids: [c.id],
   });
   btn.addEventListener('click', () => goTo(c));
   return btn;
@@ -239,6 +313,7 @@ function multiDateItem(concerts, goTo) {
     place: placesLabel(concerts),
     meta: `${concerts.length} dates · from ${formatShortDate(concerts[0].date)}`,
     imageUrl: concerts[0].imageUrl,
+    ids: concerts.map((c) => c.id),
   });
   btn.setAttribute('aria-expanded', 'false');
 
@@ -247,8 +322,11 @@ function multiDateItem(concerts, goTo) {
   for (const c of concerts) {
     const dateBtn = el('button', 'concert-dates__btn');
     dateBtn.type = 'button';
+    dateBtn.dataset.concertIds = c.id;
+    const date = el('span', 'concert-dates__date', formatDate(c.date, c.time));
+    date.append(favoriteMark());
     dateBtn.append(
-      el('span', 'concert-dates__date', formatDate(c.date, c.time)),
+      date,
       el('span', 'concert-dates__place', [c.venue, c.city].filter(Boolean).join(', ')),
     );
     dateBtn.addEventListener('click', () => goTo(c));
@@ -292,6 +370,10 @@ export function setupMapView() {
     markers.clearLayers();
 
     if (concerts.length === 0) {
+      if (filters.favorites) {
+        showMessage('No favorite concerts here yet. Open a concert on the map and press Save to add it.');
+        return;
+      }
       showMessage(Object.keys(filters).length
         ? 'No concerts found. Try another search or change the filters.'
         : 'No concerts found. Try another artist or city.');
@@ -334,6 +416,7 @@ export function setupMapView() {
       }
       list.append(li);
     }
+    refreshFavoriteMarks();
 
     if (venueMarkers.size) {
       const bounds = [...venueMarkers.values()].map((m) => m.getLatLng());
@@ -401,6 +484,7 @@ export function setupMapView() {
     const count = [
       filters.from || filters.to,
       filters.genre,
+      filters.favorites,
     ].filter(Boolean).length;
     filtersBadge.textContent = count || '';
     filtersBadge.hidden = !count;
@@ -455,6 +539,16 @@ export function setupMapView() {
     }
   }
 
+  // Si no se pueden cargar, el mapa funciona igual (sin corazones marcados).
+  async function loadFavorites() {
+    try {
+      for (const id of await getFavorites()) favoriteIds.add(id);
+      refreshFavoriteMarks();
+    } catch {
+      /* el resto del mapa sigue funcionando */
+    }
+  }
+
   // El mapa se crea la primera vez que se muestra la vista: Leaflet necesita que el
   // contenedor tenga tamaño, y mientras la vista tiene "hidden" mide 0×0.
   window.addEventListener('routechange', ({ detail }) => {
@@ -470,6 +564,7 @@ export function setupMapView() {
     initMap();
     setMinDates();
     loadGenres();
+    loadFavorites();
     runSearch('');
   });
 }

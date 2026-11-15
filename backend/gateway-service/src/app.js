@@ -4,6 +4,7 @@ import config from './config.js';
 import db from './db/db.js';
 import authRoutes from './route/authRoutes.js';
 import concertRoutes from './route/concertRoutes.js';
+import favoriteRoutes from './route/favoriteRoutes.js';
 
 // La app se exporta sin arrancar el servidor para poder testearla (ver server.js).
 const app = express();
@@ -13,6 +14,7 @@ app.use(express.json({ limit: '10kb' }));
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/concerts', concertRoutes);
+app.use('/api/v1/favorites', favoriteRoutes);
 
 // Health check (para Docker / monitorización)
 app.get('/health', async (req, res) => {
@@ -25,7 +27,7 @@ app.get('/health', async (req, res) => {
 });
 
 app.get('/', (req, res) => {
-  res.send('LiveHub Gateway Service running 🚀');
+  res.send('LiveHub Gateway Service running');
 });
 
 // JSON mal formado en el body -> 400 en vez de un 500 con HTML

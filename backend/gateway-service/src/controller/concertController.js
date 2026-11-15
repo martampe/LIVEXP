@@ -23,8 +23,8 @@ const publicConcert = (row) => ({
   imageUrl: row.image_url,
 });
 
-// GET /api/v1/concerts?q=&from=&to=&genre=  (todos opcionales)
-//   q: artista, concierto o ciudad · from/to: YYYY-MM-DD
+// GET /api/v1/concerts?q=&from=&to=&genre=&favorites=  (todos opcionales)
+//   q: artista, concierto o ciudad · from/to: YYYY-MM-DD · favorites=true: solo mis favoritos
 export const listConcerts = async (req, res) => {
   const { errors, value } = validateConcertFilters(req.query);
   if (errors.length) {
@@ -32,7 +32,11 @@ export const listConcerts = async (req, res) => {
   }
 
   try {
-    const rows = await findUpcomingConcerts(value);
+    const { favoritesOnly, ...filters } = value;
+    const rows = await findUpcomingConcerts({
+      ...filters,
+      favoritesOf: favoritesOnly ? req.user.userId : null, // usuario del token
+    });
     return res.json({ concerts: rows.map(publicConcert) });
   } catch (error) {
     console.error('List concerts error:', error);

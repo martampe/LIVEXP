@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../config.js';
+import { saveSession, getToken, endSession } from './session.js';
 
 // Petición POST con JSON. Lanza un Error con el mensaje del backend si la respuesta no es 2xx.
 async function postJson(path, body, fallbackError) {
@@ -20,12 +21,6 @@ async function postJson(path, body, fallbackError) {
   return data;
 }
 
-// Guarda token y usuario en localStorage para mantener la sesión activa
-function saveSession({ token, user }) {
-  localStorage.setItem('token', token);
-  localStorage.setItem('user', JSON.stringify(user));
-}
-
 export async function registerUser(name, email, password) {
   const data = await postJson('/auth/register', { name, email, password }, 'Sign up failed');
   saveSession(data);
@@ -38,21 +33,32 @@ export async function loginUser(email, password) {
   return data;
 }
 
-// GET que devuelve JSON. Lanza un Error con el mensaje del backend si la respuesta no es 2xx.
-async function getJson(path, fallbackError) {
+// Petición con sesión (token en la cabecera). Devuelve el JSON de la respuesta ({} si no trae
+// cuerpo, como un 204). Lanza un Error con el mensaje del backend si la respuesta no es 2xx.
+async function authRequest(method, path, fallbackError) {
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`);
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${getToken()}` },
+    });
   } catch {
     throw new Error('Cannot reach the server. Please try again later.');
+  }
+  // 401/403: falta el token, es inválido o ha caducado -> de vuelta al login.
+  if (response.status === 401 || response.status === 403) {
+    endSession();
+    throw new Error('Your session has expired. Please log in again.');
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || fallbackError);
   return data;
 }
 
+const getJson = (path, fallbackError) => authRequest('GET', path, fallbackError);
+
 // Próximos conciertos con coordenadas, para el mapa.
-// q (opcional) busca por artista o ciudad. filters: { from, to, genre },
+// q (opcional) busca por artista o ciudad. filters: { from, to, genre, favorites },
 // todos opcionales; los vacíos no se envían.
 export async function getConcerts(q = '', filters = {}) {
   const params = new URLSearchParams();
@@ -69,4 +75,16 @@ export async function getConcerts(q = '', filters = {}) {
 export async function getGenres() {
   const data = await getJson('/concerts/genres', 'Could not load genres');
   return data.genres;
+}
+
+// Ids de los conciertos favoritos del usuario de la sesión.
+export async function getFavorites() {
+  const data = await getJson('/favorites', 'Could not load your favorites');
+  return data.favorites;
+}
+
+// Marca (on = true) o quita (on = false) un concierto de favoritos.
+export async function setFavorite(concertId, on) {
+  const path = `/favorites/${encodeURIComponent(concertId)}`;
+  await authRequest(on ? 'PUT' : 'DELETE', path, 'Could not update your favorites');
 }
