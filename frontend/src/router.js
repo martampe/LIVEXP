@@ -3,14 +3,16 @@ import { isLoggedIn } from './service/session.js';
 // Router muy simple basado en el hash de la URL (#/login, #/register, #/map).
 // Cada ruta corresponde a un <section class="view" id="view-NOMBRE"> de index.html.
 // Para añadir una vista nueva: crea <section id="view-NOMBRE"> y añade 'NOMBRE' aquí.
-const ROUTES = ['login', 'register', 'map'];
+const ROUTES = ['login', 'register', 'forgot', 'reset', 'map'];
 // Vistas que exigen sesión iniciada; sin sesión se redirige al login.
 const PROTECTED_ROUTES = ['map'];
 // Vistas para quien no tiene sesión; con sesión se redirige al mapa.
-const GUEST_ROUTES = ['login', 'register'];
+const GUEST_ROUTES = ['login', 'register', 'forgot'];
+// 'reset' (enlace del email para cambiar la contraseña) se abre con o sin sesión.
 
+// La ruta puede llevar parámetros detrás de '?' (#/reset?token=...): no forman parte del nombre.
 const requestedRoute = () => {
-  const name = location.hash.replace(/^#\/?/, '');
+  const name = location.hash.replace(/^#\/?/, '').split('?')[0];
   return ROUTES.includes(name) ? name : null;
 };
 
@@ -42,6 +44,11 @@ function render({ moveFocus }) {
 
   // Accesibilidad: al cambiar de vista, el lector de pantalla anuncia el nuevo título.
   if (moveFocus) active.querySelector('h2')?.focus();
+}
+
+// Parámetros de la ruta actual (#/reset?token=abc -> URLSearchParams con token=abc).
+export function routeParams() {
+  return new URLSearchParams(location.hash.split('?')[1] ?? '');
 }
 
 export function navigate(route) {

@@ -36,6 +36,7 @@ services:
       DB_USER: livexp
       DB_PASSWORD: livexp
       DB_NAME: livexp
+      APP_URL: http://localhost:8080/asset/index.html  # enlace del email de "Forgot password?"
     depends_on:
       db:
         condition: service_healthy

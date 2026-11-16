@@ -63,7 +63,7 @@
             <span class="remember__box" aria-hidden="true"></span>
             <span>Remember me</span>
           </label>
-          <a class="forgot" href="#">Forgot password?</a>
+          <a class="forgot" href="#/forgot">Forgot password?</a>
         </div>
 
         <p id="login-message" class="form__message" role="status" aria-live="polite"></p>
@@ -120,6 +120,64 @@
         <button class="btn btn--spaced" type="submit">SIGN UP</button>
       </form>
       <p class="switch">Already have an account? <a href="#/login">Log in</a></p>
+    </section>
+
+    <!-- ============ VISTA: CONTRASEÑA OLVIDADA (#/forgot) ============ -->
+    <section class="card view" id="view-forgot" data-title="LIVEXP · Forgot password" aria-labelledby="forgot-title" hidden>
+      <h2 id="forgot-title" class="card__title" tabindex="-1">Forgot your password?</h2>
+      <p class="card__text">Enter your email and we'll send you a link to choose a new one.</p>
+
+      <form id="forgot-form" class="form" action="#" method="post" novalidate>
+        <div class="field">
+          <label for="forgot-email" class="sr-only">Email</label>
+          <svg class="field__icon" viewBox="0 0 28 20" aria-hidden="true" focusable="false">
+            <rect x="1" y="1" width="26" height="18" rx="2" fill="#d4e000" stroke="#a3ae00" stroke-width="1.5"/>
+            <path d="M2 3l12 9 12-9" fill="none" stroke="#a3ae00" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+          <input id="forgot-email" name="email" type="email" placeholder="Email" autocomplete="email" required>
+        </div>
+
+        <p id="forgot-message" class="form__message" role="status" aria-live="polite"></p>
+
+        <button class="btn" type="submit">SEND LINK</button>
+      </form>
+      <p class="switch">Remembered it? <a href="#/login">Log in</a></p>
+    </section>
+
+    <!-- ========== VISTA: NUEVA CONTRASEÑA (#/reset?token=...) ==========
+         Se llega desde el enlace del email de "Forgot password?". -->
+    <section class="card view" id="view-reset" data-title="LIVEXP · New password" aria-labelledby="reset-title" hidden>
+      <h2 id="reset-title" class="card__title" tabindex="-1">Choose a new password</h2>
+      <p class="card__text">At least 8 characters.</p>
+
+      <form id="reset-form" class="form" action="#" method="post" novalidate>
+        <div class="field">
+          <label for="reset-password" class="sr-only">New password</label>
+          <svg class="field__icon" viewBox="0 0 24 28" aria-hidden="true" focusable="false">
+            <path d="M6 12V8a6 6 0 0 1 12 0v4" fill="none" stroke="#a3ae00" stroke-width="2.5" stroke-linecap="round"/>
+            <rect x="2" y="12" width="20" height="14" rx="2.5" fill="#d4e000" stroke="#a3ae00" stroke-width="1.5"/>
+            <circle cx="12" cy="18" r="2" fill="#7b3a85"/>
+            <rect x="11" y="18" width="2" height="4.5" rx="1" fill="#7b3a85"/>
+          </svg>
+          <input id="reset-password" name="password" type="password" placeholder="New password" autocomplete="new-password" minlength="8" required>
+        </div>
+
+        <div class="field">
+          <label for="reset-confirm" class="sr-only">Repeat the new password</label>
+          <svg class="field__icon" viewBox="0 0 24 28" aria-hidden="true" focusable="false">
+            <path d="M6 12V8a6 6 0 0 1 12 0v4" fill="none" stroke="#a3ae00" stroke-width="2.5" stroke-linecap="round"/>
+            <rect x="2" y="12" width="20" height="14" rx="2.5" fill="#d4e000" stroke="#a3ae00" stroke-width="1.5"/>
+            <circle cx="12" cy="18" r="2" fill="#7b3a85"/>
+            <rect x="11" y="18" width="2" height="4.5" rx="1" fill="#7b3a85"/>
+          </svg>
+          <input id="reset-confirm" name="confirm" type="password" placeholder="Repeat password" autocomplete="new-password" minlength="8" required>
+        </div>
+
+        <p id="reset-message" class="form__message" role="status" aria-live="polite"></p>
+
+        <button class="btn" type="submit">SAVE PASSWORD</button>
+      </form>
+      <p class="switch">Link expired? <a href="#/forgot">Request a new one</a></p>
     </section>
 
   </main>

@@ -1,5 +1,5 @@
 -- LiveXP · esquema inicial
--- Tablas: users, concerts, user_favorites. El resto se añadirán en sus fases.
+-- Tablas: users, concerts, user_favorites, password_resets. El resto se añadirán en sus fases.
 -- Es seguro volver a ejecutarlo: todo usa IF NOT EXISTS.
 -- Ejecutar con:  psql -U postgres -d livehub -f db/init.sql
 
@@ -58,3 +58,16 @@ CREATE TABLE IF NOT EXISTS user_favorites (
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
     PRIMARY KEY (user_id, concert_id)
 );
+
+-- Enlaces para restablecer la contraseña ("Forgot password?").
+-- Solo se guarda el SHA-256 del token: quien lea la tabla no puede usar los enlaces.
+-- Cada enlace caduca (expires_at) y vale una sola vez (used_at).
+CREATE TABLE IF NOT EXISTS password_resets (
+    token_hash CHAR(64)    PRIMARY KEY,
+    user_id    UUID        NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at    TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets (user_id);

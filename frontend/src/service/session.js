@@ -1,19 +1,28 @@
-// Sesión del usuario en el navegador: token JWT + datos públicos del usuario en localStorage.
+// Sesión del usuario en el navegador: token JWT + datos públicos del usuario.
+// Con "Remember me" se guarda en localStorage (sigue ahí al cerrar el navegador); sin él, en
+// sessionStorage (se borra al cerrar la pestaña).
 
 const TOKEN_KEY = 'token';
 const USER_KEY = 'user';
 
-export function saveSession({ token, user }) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+// El almacén que tiene la sesión actual, o null si no hay sesión.
+const sessionStore = () => [sessionStorage, localStorage].find((store) => store.getItem(TOKEN_KEY)) ?? null;
+
+export function saveSession({ token, user }, { remember = false } = {}) {
+  clearSession(); // que no quede una sesión antigua en el otro almacén
+  const store = remember ? localStorage : sessionStorage;
+  store.setItem(TOKEN_KEY, token);
+  store.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearSession() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  for (const store of [sessionStorage, localStorage]) {
+    store.removeItem(TOKEN_KEY);
+    store.removeItem(USER_KEY);
+  }
 }
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const getToken = () => sessionStore()?.getItem(TOKEN_KEY) ?? null;
 
 // Cierra la sesión y recarga la app en el login. Recargar deja el mapa, la lista y los filtros
 // limpios para la siguiente sesión (los géneros, por ejemplo, se vuelven a pedir).
@@ -25,7 +34,7 @@ export function endSession() {
 
 export function getUser() {
   try {
-    return JSON.parse(localStorage.getItem(USER_KEY));
+    return JSON.parse(sessionStore()?.getItem(USER_KEY));
   } catch {
     return null;
   }
@@ -45,7 +54,7 @@ function tokenExpiry(token) {
 
 /** true si hay un token guardado y no ha caducado. Si caducó, borra la sesión. */
 export function isLoggedIn() {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = getToken();
   if (!token) return false;
   const expiry = tokenExpiry(token);
   if (expiry === null || expiry <= Date.now()) {

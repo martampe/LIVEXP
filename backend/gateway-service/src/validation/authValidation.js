@@ -21,9 +21,8 @@ export function validateRegister(body = {}) {
   if (!email) errors.push('Email is required');
   else if (email.length > EMAIL_MAX || !EMAIL_REGEX.test(email)) errors.push('Please enter a valid email');
 
-  if (!password) errors.push('Password is required');
-  else if (password.length < PASSWORD_MIN) errors.push(`Password must be at least ${PASSWORD_MIN} characters`);
-  else if (Buffer.byteLength(password, 'utf8') > PASSWORD_MAX_BYTES) errors.push('Password is too long');
+  const pwError = passwordError(password);
+  if (pwError) errors.push(pwError);
 
   return { errors, value: { name, email, password } };
 }
@@ -31,7 +30,39 @@ export function validateRegister(body = {}) {
 export function validateLogin(body = {}) {
   const email = normalizeEmail(body.email);
   const password = asString(body.password);
+  // "Remember me": solo cuenta si llega exactamente true.
+  const remember = body.remember === true;
   const errors = [];
   if (!email || !password) errors.push('Please enter your email and password');
-  return { errors, value: { email, password } };
+  return { errors, value: { email, password, remember } };
+}
+
+// Misma regla de contraseña en el registro y al restablecerla.
+function passwordError(password) {
+  if (!password) return 'Password is required';
+  if (password.length < PASSWORD_MIN) return `Password must be at least ${PASSWORD_MIN} characters`;
+  if (Buffer.byteLength(password, 'utf8') > PASSWORD_MAX_BYTES) return 'Password is too long';
+  return null;
+}
+
+export function validateForgotPassword(body = {}) {
+  const email = normalizeEmail(body.email);
+  const errors = [];
+  if (!email || email.length > EMAIL_MAX || !EMAIL_REGEX.test(email)) errors.push('Please enter a valid email');
+  return { errors, value: { email } };
+}
+
+// El token del enlace son 32 bytes en hexadecimal (64 caracteres).
+const RESET_TOKEN_REGEX = /^[0-9a-f]{64}$/;
+
+export function validateResetPassword(body = {}) {
+  const token = asString(body.token).trim();
+  const password = asString(body.password);
+  const errors = [];
+  if (!RESET_TOKEN_REGEX.test(token)) errors.push('This reset link is invalid or has expired');
+  else {
+    const error = passwordError(password);
+    if (error) errors.push(error);
+  }
+  return { errors, value: { token, password } };
 }

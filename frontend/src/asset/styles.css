@@ -96,6 +96,25 @@ body::before {
   height: 100%;
 }
 
+/* Título y texto visibles (vistas de contraseña olvidada / nueva contraseña) */
+.card__title {
+  margin: 0.4rem 0 0.4rem;
+  font-size: 1.1rem;
+  text-align: center;
+  color: var(--purple-dark);
+}
+
+.card__title:focus {
+  outline: none; /* recibe el foco al cambiar de vista solo para el lector de pantalla */
+}
+
+.card__text {
+  margin: 0 0 1.1rem;
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--text-small);
+}
+
 /* Form */
 .form {
   display: flex;

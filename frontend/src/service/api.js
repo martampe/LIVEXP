@@ -23,14 +23,28 @@ async function postJson(path, body, fallbackError) {
 
 export async function registerUser(name, email, password) {
   const data = await postJson('/auth/register', { name, email, password }, 'Sign up failed');
-  saveSession(data);
+  saveSession(data, { remember: true }); // como hasta ahora: el registro deja la sesión guardada
   return data;
 }
 
-export async function loginUser(email, password) {
-  const data = await postJson('/auth/login', { email, password }, 'Login failed');
-  saveSession(data);
+// remember = "Remember me": sesión larga y guardada aunque se cierre el navegador.
+export async function loginUser(email, password, remember = false) {
+  const data = await postJson('/auth/login', { email, password, remember }, 'Login failed');
+  saveSession(data, { remember });
   return data;
+}
+
+// "Forgot password?": pide el email con el enlace para restablecer la contraseña.
+// Devuelve el mensaje del backend (es el mismo exista o no la cuenta).
+export async function requestPasswordReset(email) {
+  const data = await postJson('/auth/forgot-password', { email }, 'Could not send the reset link');
+  return data.message;
+}
+
+// Cambia la contraseña con el token del enlace del email.
+export async function resetPassword(token, password) {
+  const data = await postJson('/auth/reset-password', { token, password }, 'Could not reset your password');
+  return data.message;
 }
 
 // Petición con sesión (token en la cabecera). Devuelve el JSON de la respuesta ({} si no trae

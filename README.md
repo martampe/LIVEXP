@@ -3,6 +3,9 @@
 Concert finder with an interactive map. Work in progress; for now it includes:
 
 - User registration, login and logout (JWT); the map and the API require being logged in.
+- "Remember me" (30-day session kept after closing the browser; otherwise 8 h and only for that tab).
+- "Forgot password?": emails a single-use link (valid 60 min) to choose a new password. Without SMTP
+  settings in `.env` no email is sent and the link is printed in the API log.
 - Importing concerts from Ticketmaster.
 - Interactive map with venue pins, search by artist or city, and filters by date and genre.
 - Favourite concerts saved per user, with an "Only my favorites" filter.
@@ -42,6 +45,8 @@ docker compose down                                       # stop (data is kept)
 - DB (pgAdmin): `127.0.0.1:5433`, user/password/DB `livexp`.
 - The API uses the secrets in `backend/gateway-service/.env` (JWT, Ticketmaster); the DB connection is set by `docker-compose.yml`.
 - `docker compose down -v` also deletes the DB data.
+- The schema is only applied automatically to an empty DB. After pulling schema changes, apply it again
+  (safe to repeat): `docker compose exec -T db psql -U livexp -d livexp < db/init.sql`
 
 ## Ticketmaster
 
