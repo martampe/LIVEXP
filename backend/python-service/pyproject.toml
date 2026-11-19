@@ -1,0 +1,22 @@
+[project]
+name = "python-service"
+version = "0.1.0"
+description = "LIVEXP AI service: concert search chatbot (FastAPI + Gemini)"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.163.1",
+    "google-genai>=3.3.0",
+    "psycopg[binary]>=3.3.9",
+    "python-dotenv>=1.2.4",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -28,6 +28,8 @@ const config = {
     pass: process.env.SMTP_PASSWORD || '',
     from: process.env.SMTP_FROM || 'LIVEXP <no-reply@livexp.local>',
   },
+  // Servicio de IA (backend/python-service) al que se reenvía el chatbot.
+  aiServiceUrl: process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000',
   // Opcional para arrancar el servidor; solo la necesita el código que llama a Ticketmaster.
   ticketmaster: {
     apiKey: process.env.TICKETMASTER_API_KEY || '',

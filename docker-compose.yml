@@ -1,8 +1,9 @@
 # LIVEXP en Docker (solo local).
-#   docker compose up -d --build     → arranca BD + API + web
+#   docker compose up -d --build     → arranca BD + API + servicio de IA + web
 #   http://localhost:8080            → la app
 # Los puertos no chocan con otros proyectos: web 8080, BD 5433 (solo accesible desde este equipo).
 # La API no se publica: el navegador la usa a través de nginx (/api → api:3000).
+# El servicio de IA (ai:8000) tampoco: solo lo llama la API.
 name: livexp
 
 services:
@@ -37,6 +38,26 @@ services:
       DB_PASSWORD: livexp
       DB_NAME: livexp
       APP_URL: http://localhost:8080/asset/index.html  # enlace del email de "Forgot password?"
+      AI_SERVICE_URL: http://ai:8000  # chatbot (servicio Python)
+    depends_on:
+      db:
+        condition: service_healthy
+      ai:
+        condition: service_started
+
+  # Servicio de IA (chatbot de búsqueda). Tampoco se publica: solo lo llama la API.
+  # GEMINI_API_KEY sale de backend/python-service/.env.
+  ai:
+    build: ./backend/python-service
+    env_file:
+      - path: ./backend/python-service/.env
+        required: false  # sin él todo arranca, pero el chatbot responderá con error
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: livexp
+      DB_PASSWORD: livexp
+      DB_NAME: livexp
     depends_on:
       db:
         condition: service_healthy

@@ -1,0 +1,147 @@
+"""Chatbot de búsqueda de conciertos con Gemini.
+
+El modelo no conoce los conciertos: para cualquier pregunta sobre ellos llama a la función
+search_concerts, que busca en la BD. Lo que encuentra la última búsqueda se devuelve también
+al frontend para pintarlo en el mapa.
+"""
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import psycopg
+from google import genai
+from google.genai import errors, types
+
+from app.core import config
+from app.db import concerts as concert_repo
+
+# Rondas máximas de llamadas a funciones por mensaje (evita bucles infinitos).
+MAX_TOOL_ROUNDS = 4
+# Conciertos que se le pasan al modelo por búsqueda (el mapa recibe hasta concerts.MAP_LIMIT).
+MODEL_RESULTS_LIMIT = 25
+
+SEARCH_TOOL = types.FunctionDeclaration(
+    name="search_concerts",
+    description=(
+        "Search upcoming concerts in Spain. All parameters are optional and combined with AND. "
+        "Call it whenever the user asks about concerts, artists, cities, genres or dates. "
+        "If a search returns nothing, you may retry with fewer filters."
+    ),
+    parameters_json_schema={
+        "type": "object",
+        "properties": {
+            "artist": {"type": "string", "description": "Artist, band or event name (partial match)."},
+            "city": {"type": "string", "description": "City name as written in Spain, e.g. 'Bilbao', 'A Coruña'."},
+            "genre": {"type": "string", "description": "One of the available genres listed in the instructions."},
+            "date_from": {"type": "string", "description": "First day, YYYY-MM-DD (inclusive)."},
+            "date_to": {"type": "string", "description": "Last day, YYYY-MM-DD (inclusive)."},
+        },
+    },
+)
+
+SYSTEM_PROMPT = """You are the assistant of LIVEXP, a web app with a map of upcoming concerts in Spain.
+Your only job is to help the user find concerts.
+
+- Today is {today} ({weekday}). Turn relative dates ("this weekend", "in March") into exact dates.
+- Use the search_concerts function to answer; never invent concerts, dates, venues or prices.
+- Available genres (use these exact names for the genre filter): {genres}.
+- The concerts found by your last search are shown to the user on the map and in the list next to
+  this chat, so don't list them all: summarise (how many, highlights) and mention a few.
+- If there are no results, say so and suggest a broader search.
+- If the user asks about something unrelated to concerts, politely say you can only help with concerts.
+- Reply in the same language the user writes in. Be brief and friendly. Plain text, no Markdown tables.
+"""
+
+
+class ChatError(Exception):
+    """El modelo no pudo responder (error de Gemini, respuesta vacía...)."""
+
+
+def _system_prompt() -> str:
+    now = datetime.now(ZoneInfo(config.TIMEZONE))
+    genres = ", ".join(concert_repo.list_genres()) or "(none)"
+    return SYSTEM_PROMPT.format(today=now.date().isoformat(), weekday=now.strftime("%A"), genres=genres)
+
+
+def _summary_for_model(found: list[dict]) -> dict:
+    """Resultado de la búsqueda tal y como lo ve el modelo: lo justo para contestar."""
+    keys = ("name", "artist", "genre", "date", "time", "venue", "city", "priceMin", "priceMax", "currency")
+    return {
+        "total": len(found),
+        "concerts": [{k: c[k] for k in keys if c.get(k) is not None} for c in found[:MODEL_RESULTS_LIMIT]],
+    }
+
+
+def _run_tool(call: types.FunctionCall) -> tuple[dict, list[dict] | None]:
+    """Ejecuta una llamada del modelo. Devuelve (respuesta para el modelo, conciertos o None)."""
+    if call.name != "search_concerts":
+        return {"error": f"Unknown function {call.name}"}, None
+    filters = concert_repo.clean_filters(dict(call.args or {}))
+    found = concert_repo.search_concerts(filters)
+    return _summary_for_model(found), found
+
+
+def _to_contents(messages: list[dict]) -> list[types.Content]:
+    """Historial del frontend ({role: user|assistant, content}) -> formato de Gemini."""
+    return [
+        types.Content(
+            role="model" if m["role"] == "assistant" else "user",
+            parts=[types.Part.from_text(text=m["content"])],
+        )
+        for m in messages
+    ]
+
+
+def _default_client() -> genai.Client:
+    # La API key la lee el SDK de la variable GEMINI_API_KEY.
+    try:
+        return genai.Client(http_options=types.HttpOptions(timeout=int(config.GEMINI_TIMEOUT_S * 1000)))
+    except ValueError as error:
+        raise ChatError("GEMINI_API_KEY is not set (see backend/python-service/.env.example)") from error
+
+
+def chat(messages: list[dict], client: genai.Client | None = None) -> dict:
+    """Responde al último mensaje del usuario. Devuelve {reply, concerts}.
+
+    concerts es la lista de la última búsqueda (para el mapa), o None si en este turno no se buscó.
+    """
+    try:
+        return _chat(messages, client or _default_client())
+    except psycopg.Error as error:
+        raise ChatError(f"Database error: {error}") from error
+
+
+def _chat(messages: list[dict], client: genai.Client) -> dict:
+    contents = _to_contents(messages)
+    gen_config = types.GenerateContentConfig(
+        system_instruction=_system_prompt(),
+        tools=[types.Tool(function_declarations=[SEARCH_TOOL])],
+        # El bucle de llamadas lo llevamos nosotros para quedarnos con los conciertos encontrados.
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+    )
+    last_concerts = None
+
+    for _ in range(MAX_TOOL_ROUNDS + 1):
+        try:
+            response = client.models.generate_content(model=config.GEMINI_MODEL, contents=contents, config=gen_config)
+        except errors.APIError as error:
+            raise ChatError(f"Gemini error {error.code}: {error.message}") from error
+
+        calls = response.function_calls
+        if not calls:
+            reply = (response.text or "").strip()
+            if not reply:
+                raise ChatError("Gemini returned an empty reply")
+            return {"reply": reply, "concerts": last_concerts}
+
+        # Se reenvía el turno del modelo tal cual (incluye datos internos que Gemini necesita).
+        contents.append(response.candidates[0].content)
+        parts = []
+        for call in calls:
+            result, found = _run_tool(call)
+            if found is not None:
+                last_concerts = found
+            parts.append(types.Part.from_function_response(name=call.name, response=result))
+        contents.append(types.Content(role="user", parts=parts))
+
+    raise ChatError("Too many function calls")

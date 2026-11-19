@@ -49,12 +49,16 @@ export async function resetPassword(token, password) {
 
 // Petición con sesión (token en la cabecera). Devuelve el JSON de la respuesta ({} si no trae
 // cuerpo, como un 204). Lanza un Error con el mensaje del backend si la respuesta no es 2xx.
-async function authRequest(method, path, fallbackError) {
+// body (opcional) se envía como JSON.
+async function authRequest(method, path, fallbackError, body) {
+  const headers = { Authorization: `Bearer ${getToken()}` };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
-      headers: { Authorization: `Bearer ${getToken()}` },
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new Error('Cannot reach the server. Please try again later.');
@@ -101,4 +105,10 @@ export async function getFavorites() {
 export async function setFavorite(concertId, on) {
   const path = `/favorites/${encodeURIComponent(concertId)}`;
   await authRequest(on ? 'PUT' : 'DELETE', path, 'Could not update your favorites');
+}
+
+// Chatbot de búsqueda. messages: conversación entera [{ role: 'user' | 'assistant', content }].
+// Devuelve { reply, concerts } (concerts es null si el asistente no buscó en este turno).
+export async function sendChatMessage(messages) {
+  return authRequest('POST', '/chat', 'The assistant could not answer. Please try again.', { messages });
 }

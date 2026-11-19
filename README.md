@@ -9,12 +9,14 @@ Concert finder with an interactive map. Work in progress; for now it includes:
 - Importing concerts from Ticketmaster.
 - Interactive map with venue pins, search by artist or city, and filters by date and genre.
 - Favourite concerts saved per user, with an "Only my favorites" filter.
+- AI search assistant (Gemini): ask in plain language ("rock concerts in Bilbao this month") and the
+  concerts it finds are shown on the map.
 
 ## Structure
 
 ```
 backend/gateway-service/   API Gateway (Node.js + Express)
-backend/python-service/    analytics and AI (FastAPI, pending)
+backend/python-service/    AI service: search chatbot (FastAPI + Gemini)
 frontend/                  SPA (HTML + JS)
 db/init.sql                database schema
 ```
@@ -23,10 +25,12 @@ db/init.sql                database schema
 
 1. Create the database in PostgreSQL and apply `db/init.sql`.
 2. Copy `backend/gateway-service/.env.example` as `backend/gateway-service/.env` and fill in the values.
-3. From the root folder:
+   Do the same with `backend/python-service/.env.example` (the chatbot needs `GEMINI_API_KEY`,
+   from https://aistudio.google.com/apikey).
+3. From the root folder (needs Node.js and [uv](https://docs.astral.sh/uv/) for the Python service):
    ```
    npm run setup   # install dependencies (first time only)
-   npm run dev     # backend (port 3000) + frontend (port 5500)
+   npm run dev     # API (port 3000) + AI service (port 8000) + frontend (port 5500)
    npm test        # tests
    ```
 4. Open `http://localhost:5500/asset/index.html`.
@@ -43,7 +47,8 @@ docker compose down                                       # stop (data is kept)
 
 - App: `http://localhost:8080` (nginx serves the frontend and forwards `/api` to the API).
 - DB (pgAdmin): `127.0.0.1:5433`, user/password/DB `livexp`.
-- The API uses the secrets in `backend/gateway-service/.env` (JWT, Ticketmaster); the DB connection is set by `docker-compose.yml`.
+- The API uses the secrets in `backend/gateway-service/.env` (JWT, Ticketmaster) and the AI service the ones in
+  `backend/python-service/.env` (Gemini); the DB connection is set by `docker-compose.yml`.
 - `docker compose down -v` also deletes the DB data.
 - The schema is only applied automatically to an empty DB. After pulling schema changes, apply it again
   (safe to repeat): `docker compose exec -T db psql -U livexp -d livexp < db/init.sql`

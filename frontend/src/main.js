@@ -4,6 +4,7 @@ import { setupRegisterForm } from './components/register.js';
 import { setupForgotPasswordForm, setupResetPasswordForm } from './components/password.js';
 import { setupMapView } from './components/map.js';
 import { setupLogoutButton } from './components/logout.js';
+import { setupChat } from './components/chat.js';
 import { startRouter } from './router.js';
 
 setupLoginForm();
@@ -12,4 +13,5 @@ setupForgotPasswordForm();
 setupResetPasswordForm();
 setupMapView();
 setupLogoutButton();
+setupChat();
 startRouter();

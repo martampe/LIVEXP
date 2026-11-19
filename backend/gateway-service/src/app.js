@@ -5,16 +5,21 @@ import db from './db/db.js';
 import authRoutes from './route/authRoutes.js';
 import concertRoutes from './route/concertRoutes.js';
 import favoriteRoutes from './route/favoriteRoutes.js';
+import chatRoutes from './route/chatRoutes.js';
 
 // La app se exporta sin arrancar el servidor para poder testearla (ver server.js).
 const app = express();
 
 app.use(cors({ origin: config.corsOrigin }));
+// El chatbot envía la conversación entera: necesita un límite mayor. Va antes que el general
+// (si este ya leyó el body, el general no lo vuelve a leer).
+app.use('/api/v1/chat', express.json({ limit: '100kb' }));
 app.use(express.json({ limit: '10kb' }));
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/concerts', concertRoutes);
 app.use('/api/v1/favorites', favoriteRoutes);
+app.use('/api/v1/chat', chatRoutes);
 
 // Health check (para Docker / monitorización)
 app.get('/health', async (req, res) => {

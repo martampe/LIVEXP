@@ -4,11 +4,12 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "setup": "npm install && npm --prefix backend/gateway-service install",
-    "dev": "concurrently -k -n api,web -c magenta,green \"npm:dev:api\" \"npm:dev:web\"",
+    "setup": "npm install && npm --prefix backend/gateway-service install && uv --directory backend/python-service sync",
+    "dev": "concurrently -k -n api,ai,web -c magenta,cyan,green \"npm:dev:api\" \"npm:dev:ai\" \"npm:dev:web\"",
     "dev:api": "npm --prefix backend/gateway-service run dev",
+    "dev:ai": "uv --directory backend/python-service run uvicorn main:app --host 127.0.0.1 --port 8000 --reload",
     "dev:web": "serve frontend/src -l 5500 --no-clipboard",
-    "test": "npm --prefix backend/gateway-service test",
+    "test": "npm --prefix backend/gateway-service test && uv --directory backend/python-service run pytest -q",
     "tm:check": "npm --prefix backend/gateway-service run tm:check --",
     "tm:import": "npm --prefix backend/gateway-service run tm:import --",
     "db:init": "npm --prefix backend/gateway-service run db:init"

@@ -201,6 +201,45 @@
     <div class="layout">
       <section class="map-wrap" aria-label="Map of concert venues">
         <div id="map"></div>
+
+        <!-- Chatbot de búsqueda (ver components/chat.js): los conciertos que encuentra se ven en el mapa -->
+        <button type="button" class="chat-fab" id="chat-toggle" aria-expanded="false" aria-controls="chat-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="9" cy="10.5" r="1.2" fill="currentColor"/>
+            <circle cx="12" cy="10.5" r="1.2" fill="currentColor"/>
+            <circle cx="15" cy="10.5" r="1.2" fill="currentColor"/>
+          </svg>
+          <span>Ask AI</span>
+        </button>
+
+        <section class="chat" id="chat-panel" aria-labelledby="chat-title" hidden>
+          <header class="chat__header">
+            <h2 id="chat-title" class="chat__title" tabindex="-1">LIVEXP assistant</h2>
+            <button type="button" class="chat__icon-btn" id="chat-reset" aria-label="New conversation" title="New conversation">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <button type="button" class="chat__icon-btn" id="chat-close" aria-label="Close assistant" title="Close">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </header>
+
+          <ol class="chat__messages" id="chat-messages" aria-live="polite"></ol>
+
+          <form class="chat__form" id="chat-form">
+            <label for="chat-input" class="sr-only">Ask about concerts</label>
+            <textarea id="chat-input" rows="2" maxlength="1000" placeholder="e.g. Rock concerts in Bilbao this month"></textarea>
+            <button type="submit" class="chat__send" aria-label="Send">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 12l16-8-6 16-2.5-6.5z" fill="currentColor"/>
+              </svg>
+            </button>
+          </form>
+        </section>
       </section>
 
       <aside class="sidebar">

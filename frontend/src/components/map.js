@@ -433,7 +433,11 @@ export function setupMapView() {
     }
   }
 
+  const resultsTitle = document.getElementById('results-title');
+  const RESULTS_TITLE = resultsTitle.textContent;
+
   async function runSearch(query) {
+    resultsTitle.textContent = RESULTS_TITLE;
     const id = ++requestId;
     try {
       const concerts = await getConcerts(query, filters);
@@ -548,6 +552,14 @@ export function setupMapView() {
       /* el resto del mapa sigue funcionando */
     }
   }
+
+  // Conciertos que ha encontrado el chatbot (components/chat.js): se pintan en el mapa y la lista.
+  window.addEventListener('showconcerts', ({ detail }) => {
+    if (!map) return;
+    ++requestId; // una búsqueda normal que llegue tarde no debe pisar estos resultados
+    resultsTitle.textContent = 'Found by the assistant';
+    render(detail.concerts);
+  });
 
   // El mapa se crea la primera vez que se muestra la vista: Leaflet necesita que el
   // contenedor tenga tamaño, y mientras la vista tiene "hidden" mide 0×0.

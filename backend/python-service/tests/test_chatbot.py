@@ -1,0 +1,205 @@
+"""Tests del chatbot sin llamar a Gemini ni a la BD (se sustituyen por versiones falsas)."""
+
+import pytest
+from fastapi.testclient import TestClient
+from google.genai import errors, types
+
+import main
+from app.core import chatbot
+from app.db import concerts as concert_repo
+
+CONCERT = {
+    "id": "c-1", "name": "Rock Night", "artist": "The Band", "genre": "Rock", "date": "2026-12-05",
+    "time": "21:00", "venue": "BEC", "city": "Bilbao", "latitude": 43.2, "longitude": -2.9,
+    "priceMin": 30.0, "priceMax": None, "currency": "EUR", "url": None, "imageUrl": None,
+}
+
+
+def text_response(text):
+    return types.GenerateContentResponse(
+        candidates=[types.Candidate(content=types.Content(role="model", parts=[types.Part(text=text)]))]
+    )
+
+
+def call_response(name, args):
+    part = types.Part(function_call=types.FunctionCall(name=name, args=args))
+    return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(role="model", parts=[part]))])
+
+
+class FakeGemini:
+    """Devuelve las respuestas preparadas en orden y guarda lo que se le envía."""
+
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.requests = []
+        self.models = self
+
+    def generate_content(self, *, model, contents, config):
+        self.requests.append({"model": model, "contents": list(contents), "config": config})
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+@pytest.fixture
+def searches(monkeypatch):
+    """Sustituye la BD: guarda los filtros de cada búsqueda y devuelve CONCERT."""
+    calls = []
+    monkeypatch.setattr(concert_repo, "list_genres", lambda: ["Pop", "Rock"])
+
+    def fake_search(filters):
+        calls.append(filters)
+        return [CONCERT]
+
+    monkeypatch.setattr(concert_repo, "search_concerts", fake_search)
+    return calls
+
+
+USER_ASKS = [{"role": "user", "content": "Rock concerts in Bilbao?"}]
+
+
+def test_reply_without_search(searches):
+    gemini = FakeGemini(text_response("Hi! Ask me about concerts."))
+    result = chatbot.chat([{"role": "user", "content": "hola"}], client=gemini)
+    assert result == {"reply": "Hi! Ask me about concerts.", "concerts": None}
+    assert searches == []
+
+
+def test_search_then_reply(searches):
+    gemini = FakeGemini(
+        call_response("search_concerts", {"city": " Bilbao ", "genre": "Rock", "date_from": "not-a-date"}),
+        text_response("I found 1 rock concert in Bilbao."),
+    )
+    result = chatbot.chat(USER_ASKS, client=gemini)
+
+    assert result == {"reply": "I found 1 rock concert in Bilbao.", "concerts": [CONCERT]}
+    # Filtros limpios: sin espacios y sin la fecha inválida.
+    assert searches == [{"city": "Bilbao", "genre": "Rock"}]
+
+    # En la segunda llamada Gemini recibe su propio turno y el resultado de la función.
+    second = gemini.requests[1]["contents"]
+    assert second[-2].role == "model"
+    response_part = second[-1].parts[0].function_response
+    assert response_part.name == "search_concerts"
+    assert response_part.response["total"] == 1
+    assert response_part.response["concerts"][0]["artist"] == "The Band"
+    assert "latitude" not in response_part.response["concerts"][0]  # el modelo no necesita coordenadas
+
+
+def test_system_prompt_includes_genres_and_today(searches):
+    gemini = FakeGemini(text_response("ok"))
+    chatbot.chat(USER_ASKS, client=gemini)
+    prompt = gemini.requests[0]["config"].system_instruction
+    assert "Pop, Rock" in prompt
+    assert "Today is 20" in prompt
+
+
+def test_history_roles_are_mapped(searches):
+    gemini = FakeGemini(text_response("ok"))
+    history = [
+        {"role": "user", "content": "hola"},
+        {"role": "assistant", "content": "¡Hola!"},
+        {"role": "user", "content": "rock"},
+    ]
+    chatbot.chat(history, client=gemini)
+    assert [c.role for c in gemini.requests[0]["contents"]] == ["user", "model", "user"]
+
+
+def test_too_many_function_calls(searches):
+    rounds = chatbot.MAX_TOOL_ROUNDS + 1
+    gemini = FakeGemini(*[call_response("search_concerts", {}) for _ in range(rounds)])
+    with pytest.raises(chatbot.ChatError):
+        chatbot.chat(USER_ASKS, client=gemini)
+
+
+def test_unknown_function_is_reported_to_the_model(searches):
+    gemini = FakeGemini(call_response("delete_everything", {}), text_response("Sorry."))
+    result = chatbot.chat(USER_ASKS, client=gemini)
+    assert result["concerts"] is None
+    assert searches == []
+    assert "error" in gemini.requests[1]["contents"][-1].parts[0].function_response.response
+
+
+def test_gemini_error_becomes_chat_error(searches):
+    gemini = FakeGemini(errors.ServerError(503, {"error": {"code": 503, "message": "overloaded"}}))
+    with pytest.raises(chatbot.ChatError):
+        chatbot.chat(USER_ASKS, client=gemini)
+
+
+def test_empty_reply_is_an_error(searches):
+    with pytest.raises(chatbot.ChatError):
+        chatbot.chat(USER_ASKS, client=FakeGemini(text_response("   ")))
+
+
+# ---- Filtros ----
+
+def test_clean_filters():
+    assert concert_repo.clean_filters({
+        "artist": "  Rosalía ",
+        "city": "",
+        "genre": None,
+        "date_from": "2026-02-30",  # no existe
+        "date_to": "2026-12-31",
+        "other": "x",
+    }) == {"artist": "Rosalía", "date_to": "2026-12-31"}
+    assert concert_repo.clean_filters({"artist": 123, "city": "a" * 500}) == {"city": "a" * 100}
+
+
+def test_like_pattern_escapes_wildcards():
+    assert concert_repo._like_pattern("100%_rock") == r"%100\%\_rock%"
+
+
+# ---- API ----
+
+@pytest.fixture
+def api():
+    return TestClient(main.app)
+
+
+def test_api_chat(api, monkeypatch):
+    monkeypatch.setattr(chatbot, "chat", lambda messages: {"reply": "hi", "concerts": [CONCERT]})
+    res = api.post("/chat", json={"messages": USER_ASKS})
+    assert res.status_code == 200
+    assert res.json() == {"reply": "hi", "concerts": [CONCERT]}
+
+
+@pytest.mark.parametrize("body", [
+    {},
+    {"messages": []},
+    {"messages": [{"role": "assistant", "content": "hi"}]},  # el último debe ser del usuario
+    {"messages": [{"role": "system", "content": "hi"}]},
+    {"messages": [{"role": "user", "content": ""}]},
+    {"messages": [{"role": "user", "content": "x" * 4001}]},
+    {"messages": USER_ASKS * 21},
+])
+def test_api_chat_validation(api, body):
+    assert api.post("/chat", json=body).status_code == 422
+
+
+def test_api_chat_error(api, monkeypatch):
+    def fail(messages):
+        raise chatbot.ChatError("boom")
+
+    monkeypatch.setattr(chatbot, "chat", fail)
+    res = api.post("/chat", json={"messages": USER_ASKS})
+    assert res.status_code == 502
+    assert res.json()["detail"]
+
+
+def test_database_error_becomes_chat_error(monkeypatch):
+    import psycopg
+
+    def broken():
+        raise psycopg.OperationalError("connection refused")
+
+    monkeypatch.setattr(concert_repo, "list_genres", broken)
+    with pytest.raises(chatbot.ChatError):
+        chatbot.chat(USER_ASKS, client=FakeGemini(text_response("ok")))
+
+
+def test_missing_api_key_becomes_chat_error(searches, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    with pytest.raises(chatbot.ChatError, match="GEMINI_API_KEY"):
+        chatbot.chat(USER_ASKS)
