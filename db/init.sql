@@ -1,5 +1,5 @@
 -- LiveXP · esquema inicial
--- Tablas: users, concerts, user_favorites, password_resets. El resto se añadirán en sus fases.
+-- Tablas: users, concerts, user_favorites, password_resets, concert_embeddings.
 -- Es seguro volver a ejecutarlo: todo usa IF NOT EXISTS.
 -- Ejecutar con:  psql -U postgres -d livehub -f db/init.sql
 
@@ -71,3 +71,18 @@ CREATE TABLE IF NOT EXISTS password_resets (
 );
 
 CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets (user_id);
+
+-- Embeddings de los conciertos para la búsqueda semántica del chatbot (servicio Python).
+-- Tabla aparte de concerts: se puede regenerar con otro modelo sin tocar los conciertos.
+-- La dimensión (768) debe coincidir con la que pide el servicio de IA al modelo de embeddings.
+CREATE TABLE IF NOT EXISTS concert_embeddings (
+    concert_id   UUID         PRIMARY KEY REFERENCES concerts (concert_id) ON DELETE CASCADE,
+    embedding    vector(768)  NOT NULL,
+    -- SHA-256 del texto que se vectorizó: si el concierto cambia, el hash no coincide y se regenera.
+    content_hash CHAR(64)     NOT NULL,
+    model        VARCHAR(100) NOT NULL,
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+-- Sin índice vectorial (HNSW) a propósito: con unos miles de conciertos la búsqueda exacta
+-- (comparar con todos) tarda milisegundos y, combinada con filtros, no pierde resultados.
+-- Si los datos crecieran mucho: CREATE INDEX ... USING hnsw (embedding vector_cosine_ops).
