@@ -95,6 +95,12 @@ export async function getGenres() {
   return data.genres;
 }
 
+// Estadísticas hoteleras del INE de una ciudad: { city, place, source, months: [...] }.
+// Lanza un Error si el INE no tiene la ciudad o el servicio no responde.
+export async function getHotelStats(city) {
+  return getJson(`/tourism?${new URLSearchParams({ city })}`, 'Could not load hotel statistics');
+}
+
 // Ids de los conciertos favoritos del usuario de la sesión.
 export async function getFavorites() {
   const data = await getJson('/favorites', 'Could not load your favorites');

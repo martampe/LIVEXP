@@ -1,4 +1,4 @@
-import { getConcerts, getGenres, getFavorites, setFavorite } from '../service/api.js';
+import { getConcerts, getGenres, getFavorites, setFavorite, getHotelStats } from '../service/api.js';
 
 // Pantalla principal (#/map): mapa Leaflet + buscador + lista de resultados.
 // Leaflet se carga como script global (window.L) desde index.html.
@@ -74,6 +74,9 @@ function favoriteButton(getConcert, errorEl) {
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const shortDateFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const monthFormat = new Intl.DateTimeFormat('en-GB', { month: 'long' });
+const monthYearFormat = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric' });
+const euroFormat = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 
 // Mapa base de OpenStreetMap (gratis y sin API key). En app.css se pasa a gris claro con un
 // filtro, para que los pines rosas destaquen y no choque con los colores de la app.
@@ -167,6 +170,68 @@ function ticketsLink(url) {
   return link;
 }
 
+// Estadísticas hoteleras del INE por ciudad. Se pide cada ciudad una sola vez (se guarda la
+// promesa): abrir otro popup de la misma ciudad no vuelve a llamar a la API.
+// Si falla (el INE no tiene la ciudad, servicio caído...) no se muestra nada y se olvida el
+// intento, para volver a probar al abrir otro popup.
+const hotelStatsByCity = new Map();
+function hotelStatsFor(city) {
+  if (!hotelStatsByCity.has(city)) {
+    const request = getHotelStats(city).catch(() => {
+      hotelStatsByCity.delete(city);
+      return null;
+    });
+    hotelStatsByCity.set(city, request);
+  }
+  return hotelStatsByCity.get(city);
+}
+
+// Datos del mes del concierto. El INE publica con ~2 meses de retraso: para un concierto en marzo
+// se usa el último marzo publicado (los 12 meses que llegan son 12 meses distintos).
+function hotelMonthFor(stats, date) {
+  if (!stats || !date) return null;
+  const month = Number(date.split('-')[1]);
+  return stats.months.find((m) => m.month === month) ?? null;
+}
+
+// "~100 € a night · 56 % of beds taken (67 % at weekends)". null si el INE no da ni precio ni ocupación.
+function hotelSummary({ adr, occupancy, weekendOccupancy }) {
+  const parts = [];
+  if (adr !== null) parts.push(`~${euroFormat.format(adr)} a night`);
+  if (occupancy !== null) {
+    const weekend = weekendOccupancy !== null ? ` (${Math.round(weekendOccupancy)} % at weekends)` : '';
+    parts.push(`${Math.round(occupancy)} % of beds taken${weekend}`);
+  }
+  return parts.length ? parts.join(' · ') : null;
+}
+
+// Bloque "Hotels in March" del popup. Devuelve { node, update }: update(concierto) lo rellena
+// para la fecha elegida (cambia con el desplegable de fechas).
+function hotelStatsBox() {
+  const box = el('div', 'popup__hotels');
+  const title = el('span', 'popup__hotels-title');
+  const summary = el('span');
+  const source = el('span', 'popup__hotels-source');
+  box.append(title, summary, source);
+  box.hidden = true;
+
+  let shown = null; // concierto que se está mostrando (para ignorar respuestas que llegan tarde)
+  const update = async (c) => {
+    shown = c;
+    box.hidden = true;
+    const stats = c.city ? await hotelStatsFor(c.city) : null;
+    if (shown !== c) return; // mientras tanto se eligió otra fecha
+    const data = hotelMonthFor(stats, c.date);
+    const text = data && hotelSummary(data);
+    if (!text) return;
+    title.textContent = `Hotels in ${monthFormat.format(new Date(2000, data.month - 1, 1))}`;
+    summary.textContent = text;
+    source.textContent = `Average for ${monthYearFormat.format(new Date(data.year, data.month - 1, 1))} · Source: INE`;
+    box.hidden = false;
+  };
+  return { node: box, update };
+}
+
 // Popup de un recinto: una entrada por artista. Si tiene varias fechas aquí, un desplegable
 // permite elegir el día, y el enlace "Tickets" (y el precio) cambian a los de esa fecha.
 // selectedId: concierto a mostrar ya elegido (cuando se llega desde la lista lateral).
@@ -189,9 +254,11 @@ function venuePopup(concerts, selectedId) {
     errorEl.setAttribute('role', 'alert');
     let current = first;
     const fav = favoriteButton(() => current, errorEl);
+    const hotels = hotelStatsBox();
     const showDetails = (c) => {
       current = c;
       fav.update();
+      hotels.update(c);
       errorEl.textContent = '';
       priceEl.textContent = formatPrice(c) ?? '';
       priceEl.hidden = !priceEl.textContent;
@@ -214,7 +281,7 @@ function venuePopup(concerts, selectedId) {
     showDetails(artistConcerts.find((c) => c.id === selectedId) ?? first);
     const actions = el('div', 'popup__actions');
     actions.append(link, fav.node);
-    item.append(priceEl, actions, errorEl);
+    item.append(priceEl, actions, errorEl, hotels.node);
     list.append(item);
   }
   box.append(list);

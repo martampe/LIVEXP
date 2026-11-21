@@ -30,6 +30,8 @@ const config = {
   },
   // Servicio de IA (backend/python-service) al que se reenvía el chatbot.
   aiServiceUrl: process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000',
+  // Servicio de estadísticas (backend/stats-service): datos hoteleros del INE para el popup del mapa.
+  statsServiceUrl: process.env.STATS_SERVICE_URL || 'http://127.0.0.1:8001',
   // Opcional para arrancar el servidor; solo la necesita el código que llama a Ticketmaster.
   ticketmaster: {
     apiKey: process.env.TICKETMASTER_API_KEY || '',

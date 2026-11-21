@@ -702,6 +702,32 @@ body[data-route="map"] .page {
   display: none;
 }
 
+/* Estadísticas hoteleras del INE para el mes del concierto */
+.popup__hotels {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.8rem;
+  background: #f6eef9;
+  font-size: 0.78rem;
+}
+
+.popup__hotels[hidden] {
+  display: none;
+}
+
+.popup__hotels-title {
+  font-weight: 700;
+  color: #3d1a44;
+}
+
+.popup__hotels-source {
+  font-size: 0.7rem;
+  color: #7a5a82;
+}
+
 /* Favoritos: corazón junto al nombre en la lista lateral */
 .fav-mark {
   display: inline-block;

@@ -6,6 +6,7 @@ import authRoutes from './route/authRoutes.js';
 import concertRoutes from './route/concertRoutes.js';
 import favoriteRoutes from './route/favoriteRoutes.js';
 import chatRoutes from './route/chatRoutes.js';
+import tourismRoutes from './route/tourismRoutes.js';
 
 // La app se exporta sin arrancar el servidor para poder testearla (ver server.js).
 const app = express();
@@ -20,6 +21,7 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/concerts', concertRoutes);
 app.use('/api/v1/favorites', favoriteRoutes);
 app.use('/api/v1/chat', chatRoutes);
+app.use('/api/v1/tourism', tourismRoutes);
 
 // Health check (para Docker / monitorización)
 app.get('/health', async (req, res) => {

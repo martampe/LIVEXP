@@ -13,9 +13,10 @@ Concert finder with an interactive map. Work in progress; for now it includes:
   concerts it finds are shown on the map.
 - Semantic search in the assistant: vaguer wishes ("something calm, acoustic singer-songwriter") are
   matched by meaning using Gemini embeddings stored in PostgreSQL (pgvector).
-- Trip planning in the assistant with official hotel statistics from the INE (Spain's National Statistics
-  Institute): average price per hotel room and night and hotel occupancy per city and month
-  ("how much does it cost to sleep in Bilbao in March?"). This is why the app only covers Spain.
+- Trip planning with official hotel statistics from the INE (Spain's National Statistics Institute): average
+  price per hotel room and night and hotel occupancy per city and month. Each concert's popup on the map shows
+  them for the concert's month, and the assistant answers questions like "how much does it cost to sleep in
+  Bilbao in March?". This is why the app only covers Spain.
 
 ## Structure
 
@@ -59,7 +60,7 @@ docker compose down                                           # stop (data is ke
 - App: `http://localhost:8080` (nginx serves the frontend and forwards `/api` to the API).
 - DB (pgAdmin): `127.0.0.1:5433`, user/password/DB `livexp`.
 - Only the web app is published. The AI service is only reachable from the API, and the statistics
-  service only from the AI service.
+  service from the API (map popups) and the AI service (assistant).
 - The API uses the secrets in `backend/gateway-service/.env` (JWT, Ticketmaster) and the AI service the ones in
   `backend/python-service/.env` (Gemini). Each service only gets the secrets it needs; the statistics service
   needs none. The DB connection is set by `docker-compose.yml`.

@@ -39,10 +39,13 @@ services:
       DB_NAME: livexp
       APP_URL: http://localhost:8080/asset/index.html  # enlace del email de "Forgot password?"
       AI_SERVICE_URL: http://ai:8000  # chatbot (servicio Python)
+      STATS_SERVICE_URL: http://stats:8000  # datos hoteleros del INE (popup del mapa)
     depends_on:
       db:
         condition: service_healthy
       ai:
+        condition: service_started
+      stats:
         condition: service_started
 
   # Servicio de IA (chatbot de búsqueda). Tampoco se publica: solo lo llama la API.
@@ -65,7 +68,8 @@ services:
       stats:
         condition: service_started
 
-  # Servicio de estadísticas (datos hoteleros del INE). Tampoco se publica: lo llama el servicio de IA.
+  # Servicio de estadísticas (datos hoteleros del INE). Tampoco se publica: lo llaman la API (popup del
+  # mapa) y el servicio de IA (chatbot).
   # No necesita secretos: la API del INE es pública. Los datos se descargan con:
   #   docker compose exec stats python -m app.core.ine
   stats:
