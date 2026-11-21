@@ -11,12 +11,18 @@ Concert finder with an interactive map. Work in progress; for now it includes:
 - Favourite concerts saved per user, with an "Only my favorites" filter.
 - AI search assistant (Gemini): ask in plain language ("rock concerts in Bilbao this month") and the
   concerts it finds are shown on the map.
+- Semantic search in the assistant: vaguer wishes ("something calm, acoustic singer-songwriter") are
+  matched by meaning using Gemini embeddings stored in PostgreSQL (pgvector).
+- Trip planning in the assistant with official hotel statistics from the INE (Spain's National Statistics
+  Institute): average price per hotel room and night and hotel occupancy per city and month
+  ("how much does it cost to sleep in Bilbao in March?"). This is why the app only covers Spain.
 
 ## Structure
 
 ```
 backend/gateway-service/   API Gateway (Node.js + Express)
-backend/python-service/    AI service: search chatbot (FastAPI + Gemini)
+backend/python-service/    AI service: search chatbot and embeddings (FastAPI + Gemini)
+backend/stats-service/     Statistics service: INE hotel statistics (FastAPI)
 frontend/                  SPA (HTML + JS)
 db/init.sql                database schema
 ```
@@ -26,34 +32,46 @@ db/init.sql                database schema
 1. Create the database in PostgreSQL and apply `db/init.sql`.
 2. Copy `backend/gateway-service/.env.example` as `backend/gateway-service/.env` and fill in the values.
    Do the same with `backend/python-service/.env.example` (the chatbot needs `GEMINI_API_KEY`,
-   from https://aistudio.google.com/apikey).
-3. From the root folder (needs Node.js and [uv](https://docs.astral.sh/uv/) for the Python service):
+   from https://aistudio.google.com/apikey) and `backend/stats-service/.env.example` (database only:
+   the INE API needs no key).
+3. From the root folder (needs Node.js and [uv](https://docs.astral.sh/uv/) for the Python services):
    ```
    npm run setup   # install dependencies (first time only)
-   npm run dev     # API (port 3000) + AI service (port 8000) + frontend (port 5500)
+   npm run dev     # API (3000) + AI service (8000) + statistics service (8001) + frontend (5500)
    npm test        # tests
    ```
-4. Open `http://localhost:5500/asset/index.html`.
+4. Load the data (see [Data](#data)): `npm run tm:import`, then `npm run ai:embed` and `npm run stats:sync`.
+5. Open `http://localhost:5500/asset/index.html`.
 
 ## Docker (local)
 
-Runs the database, the API and the web app in their own containers (project `livexp`):
+Runs the database, the API, the AI service, the statistics service and the web app in their own containers
+(project `livexp`):
 
 ```
-docker compose up -d --build                              # start (the first time it creates the schema)
+docker compose up -d --build                                  # start (the first time it creates the schema)
 docker compose exec api node scripts/ticketmaster-import.js   # import concerts
-docker compose down                                       # stop (data is kept)
+docker compose exec ai python -m app.core.embeddings          # embeddings for the semantic search
+docker compose exec stats python -m app.core.ine              # INE hotel statistics
+docker compose down                                           # stop (data is kept)
 ```
 
 - App: `http://localhost:8080` (nginx serves the frontend and forwards `/api` to the API).
 - DB (pgAdmin): `127.0.0.1:5433`, user/password/DB `livexp`.
+- Only the web app is published. The AI service is only reachable from the API, and the statistics
+  service only from the AI service.
 - The API uses the secrets in `backend/gateway-service/.env` (JWT, Ticketmaster) and the AI service the ones in
-  `backend/python-service/.env` (Gemini); the DB connection is set by `docker-compose.yml`.
+  `backend/python-service/.env` (Gemini). Each service only gets the secrets it needs; the statistics service
+  needs none. The DB connection is set by `docker-compose.yml`.
 - `docker compose down -v` also deletes the DB data.
 - The schema is only applied automatically to an empty DB. After pulling schema changes, apply it again
   (safe to repeat): `docker compose exec -T db psql -U livexp -d livexp < db/init.sql`
 
-## Ticketmaster
+## Data
+
+All three commands can be run again safely; run them in this order after importing new concerts.
+
+### Ticketmaster
 
 ```
 npm run tm:check -- --city=Bilbao          # show concerts
@@ -64,3 +82,35 @@ npm run tm:import                          # import all concerts in Spain (next 
 `tm:import` fetches month by month because Ticketmaster only lets you page through 1000 results per search.
 It can be run again without creating duplicates: existing concerts are updated. It's worth running it from time
 to time to keep new concerts and cancellations up to date.
+
+### Embeddings (semantic search)
+
+```
+npm run ai:embed
+```
+
+Turns each upcoming concert (name, artist, genre, venue) into a 768-number vector with Gemini
+(`gemini-embedding-001`) and stores it in `concert_embeddings`. Only new or changed concerts are embedded
+(it compares a hash of the text and the model). On Gemini's free tier it waits a minute whenever it hits
+the limit of 100 texts per minute. Concerts without an embedding still appear in normal searches, but not
+in semantic ones.
+
+### INE hotel statistics
+
+```
+npm run stats:sync
+```
+
+Downloads from the public INE API (no key needed), for every tourist place, the last 24 months of:
+
+- Average daily rate (ADR): average price paid per occupied hotel room and night, in euros
+  (table 46298, *Indicadores de Rentabilidad del Sector Hotelero*).
+- Hotel occupancy by beds, in total and at weekends (table 2076, *Encuesta de Ocupación Hotelera*).
+
+They are cached in `tourism_stats`, because the INE only publishes once a month (about two months later).
+Run it once a month to get the latest figures. City names are matched to the INE's names automatically
+("A Coruña" = "Coruña, A", "Alicante" = "Alacant/Alicante"); small towns that the INE doesn't cover have no
+statistics.
+
+After pulling these changes into an existing Docker DB, apply the schema again (see above) to create
+`tourism_stats`.
