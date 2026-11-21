@@ -13,6 +13,11 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 # Segundos máximos por llamada a Gemini.
 GEMINI_TIMEOUT_S = float(os.getenv("GEMINI_TIMEOUT_S", "30"))
 
+# Modelo de embeddings para la búsqueda semántica (ver app/core/embeddings.py).
+EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
+# No es configurable: tiene que coincidir con vector(768) de concert_embeddings en db/init.sql.
+EMBEDDING_DIM = 768
+
 # Misma base de datos que el gateway (mismos nombres de variables).
 DB = {
     "user": os.getenv("DB_USER", "postgres"),

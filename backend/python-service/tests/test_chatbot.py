@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from google.genai import errors, types
 
 import main
-from app.core import chatbot
+from app.core import chatbot, config
 from app.db import concerts as concert_repo
 
 CONCERT = {
@@ -41,15 +41,27 @@ class FakeGemini:
             raise response
         return response
 
+    def embed_content(self, *, model, contents, config):
+        self.requests.append({"model": model, "contents": list(contents), "config": config})
+        return types.EmbedContentResponse(
+            embeddings=[types.ContentEmbedding(values=[0.1] * config.output_dimensionality) for _ in contents]
+        )
+
 
 @pytest.fixture
 def searches(monkeypatch):
-    """Sustituye la BD: guarda los filtros de cada búsqueda y devuelve CONCERT."""
-    calls = []
+    """Sustituye la BD: guarda los filtros de cada búsqueda y devuelve CONCERT.
+    El vector de la búsqueda semántica queda en searches.vectors."""
+    class Searches(list):
+        pass
+
+    calls = Searches()
+    calls.vectors = []
     monkeypatch.setattr(concert_repo, "list_genres", lambda: ["Pop", "Rock"])
 
-    def fake_search(filters):
+    def fake_search(filters, query_vector=None):
         calls.append(filters)
+        calls.vectors.append(query_vector)
         return [CONCERT]
 
     monkeypatch.setattr(concert_repo, "search_concerts", fake_search)
@@ -85,6 +97,28 @@ def test_search_then_reply(searches):
     assert response_part.response["total"] == 1
     assert response_part.response["concerts"][0]["artist"] == "The Band"
     assert "latitude" not in response_part.response["concerts"][0]  # el modelo no necesita coordenadas
+
+
+def test_semantic_search_embeds_the_query(searches):
+    gemini = FakeGemini(
+        call_response("search_concerts", {"city": "Bilbao", "query": " calm acoustic singer-songwriter "}),
+        text_response("Here are some suggestions."),
+    )
+    result = chatbot.chat(USER_ASKS, client=gemini)
+
+    assert result["concerts"] == [CONCERT]
+    assert searches == [{"city": "Bilbao", "query": "calm acoustic singer-songwriter"}]
+    embed_request = gemini.requests[1]  # entre las dos llamadas a generate_content
+    assert embed_request["contents"] == ["calm acoustic singer-songwriter"]
+    assert embed_request["config"].task_type == "RETRIEVAL_QUERY"
+    assert len(searches.vectors[0]) == config.EMBEDDING_DIM
+
+
+def test_exact_search_does_not_embed(searches):
+    gemini = FakeGemini(call_response("search_concerts", {"city": "Bilbao"}), text_response("ok"))
+    chatbot.chat(USER_ASKS, client=gemini)
+    assert searches.vectors == [None]
+    assert len(gemini.requests) == 2  # solo las dos llamadas al chat, ningún embedding
 
 
 def test_system_prompt_includes_genres_and_today(searches):

@@ -12,6 +12,7 @@
     "test": "npm --prefix backend/gateway-service test && uv --directory backend/python-service run pytest -q",
     "tm:check": "npm --prefix backend/gateway-service run tm:check --",
     "tm:import": "npm --prefix backend/gateway-service run tm:import --",
+    "ai:embed": "uv --directory backend/python-service run python -m app.core.embeddings",
     "db:init": "npm --prefix backend/gateway-service run db:init"
   },
   "author": "",

@@ -14,7 +14,11 @@ from app.core import config
 
 # Máximo de conciertos que se devuelven al mapa por búsqueda del chatbot.
 MAP_LIMIT = 200
+# En la búsqueda semántica siempre hay "algo parecido" (se ordena por cercanía, no se descarta):
+# solo se devuelven los más cercanos para no llenar el mapa de resultados poco relacionados.
+SEMANTIC_LIMIT = 30
 TEXT_MAX = 100
+QUERY_MAX = 200
 DATE_REGEX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -27,8 +31,13 @@ def _like_pattern(text: str) -> str:
     return "%" + re.sub(r"[\\%_]", lambda m: "\\" + m.group(0), text) + "%"
 
 
-def _text(value) -> str:
-    return value.strip()[:TEXT_MAX] if isinstance(value, str) else ""
+def _text(value, max_length: int = TEXT_MAX) -> str:
+    return value.strip()[:max_length] if isinstance(value, str) else ""
+
+
+def vector_literal(values: list[float]) -> str:
+    """Formato de texto de pgvector: '[0.1,0.2,...]'. Así no hace falta la librería pgvector."""
+    return "[" + ",".join(str(float(v)) for v in values) + "]"
 
 
 def _date(value) -> str | None:
@@ -51,6 +60,7 @@ def clean_filters(args: dict) -> dict:
         "genre": _text(args.get("genre")),
         "date_from": _date(args.get("date_from")),
         "date_to": _date(args.get("date_to")),
+        "query": _text(args.get("query"), QUERY_MAX),
     }
     return {key: value for key, value in filters.items() if value}
 
@@ -77,42 +87,60 @@ def _public_concert(row: dict) -> dict:
     }
 
 
-def search_concerts(filters: dict) -> list[dict]:
-    """Próximos conciertos que cumplen los filtros (ya limpios con clean_filters)."""
+def search_concerts(filters: dict, query_vector: list[float] | None = None) -> list[dict]:
+    """Próximos conciertos que cumplen los filtros (ya limpios con clean_filters).
+
+    Con query_vector (el embedding de filters["query"]) es búsqueda semántica: los filtros
+    se aplican igual y el resultado se ordena por parecido en vez de por fecha.
+    """
     conditions = []
     params: list = []
 
     if artist := filters.get("artist"):
-        conditions.append("(artist ILIKE %s OR name ILIKE %s)")
+        conditions.append("(c.artist ILIKE %s OR c.name ILIKE %s)")
         params += [_like_pattern(artist)] * 2
     if city := filters.get("city"):
-        conditions.append("city ILIKE %s")
+        conditions.append("c.city ILIKE %s")
         params.append(_like_pattern(city))
     if genre := filters.get("genre"):
-        conditions.append("(genre ILIKE %s OR subgenre ILIKE %s)")
+        conditions.append("(c.genre ILIKE %s OR c.subgenre ILIKE %s)")
         params += [_like_pattern(genre)] * 2
     if date_from := filters.get("date_from"):
-        conditions.append("start_date >= %s::date")
+        conditions.append("c.start_date >= %s::date")
         params.append(date_from)
     if date_to := filters.get("date_to"):
-        conditions.append("start_date <= %s::date")
+        conditions.append("c.start_date <= %s::date")
         params.append(date_to)
 
+    if query_vector is None:
+        join = ""
+        order = "c.start_date, c.start_local_time NULLS LAST"
+        limit = MAP_LIMIT
+    else:
+        # Solo vectores del modelo actual: los de otro modelo no se pueden comparar.
+        join = "JOIN concert_embeddings e ON e.concert_id = c.concert_id AND e.model = %s"
+        params.insert(0, config.EMBEDDING_MODEL)  # el JOIN va antes que el WHERE en la consulta
+        # <=> es la distancia coseno de pgvector: 0 = mismo significado, 2 = opuesto.
+        order = "e.embedding <=> %s::vector"
+        params.append(vector_literal(query_vector))
+        limit = SEMANTIC_LIMIT
+
     where = "".join(f" AND {c}" for c in conditions)
-    params.append(MAP_LIMIT)
+    params.append(limit)
 
     with _connect() as conn:
         rows = conn.execute(
-            f"""SELECT concert_id, name, artist, genre,
-                       to_char(start_date, 'YYYY-MM-DD') AS start_date,
-                       to_char(start_local_time, 'HH24:MI') AS start_local_time,
-                       venue_name, city, latitude, longitude,
-                       price_min, price_max, currency, url, image_url
-                FROM concerts
-                WHERE start_date >= CURRENT_DATE
-                  AND latitude IS NOT NULL AND longitude IS NOT NULL
+            f"""SELECT c.concert_id, c.name, c.artist, c.genre,
+                       to_char(c.start_date, 'YYYY-MM-DD') AS start_date,
+                       to_char(c.start_local_time, 'HH24:MI') AS start_local_time,
+                       c.venue_name, c.city, c.latitude, c.longitude,
+                       c.price_min, c.price_max, c.currency, c.url, c.image_url
+                FROM concerts c
+                {join}
+                WHERE c.start_date >= CURRENT_DATE
+                  AND c.latitude IS NOT NULL AND c.longitude IS NOT NULL
                   {where}
-                ORDER BY start_date, start_local_time NULLS LAST
+                ORDER BY {order}
                 LIMIT %s""",
             params,
         ).fetchall()

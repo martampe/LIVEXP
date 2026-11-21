@@ -12,7 +12,7 @@ import psycopg
 from google import genai
 from google.genai import errors, types
 
-from app.core import config
+from app.core import config, embeddings
 from app.db import concerts as concert_repo
 
 # Rondas máximas de llamadas a funciones por mensaje (evita bucles infinitos).
@@ -35,6 +35,15 @@ SEARCH_TOOL = types.FunctionDeclaration(
             "genre": {"type": "string", "description": "One of the available genres listed in the instructions."},
             "date_from": {"type": "string", "description": "First day, YYYY-MM-DD (inclusive)."},
             "date_to": {"type": "string", "description": "Last day, YYYY-MM-DD (inclusive)."},
+            "query": {
+                "type": "string",
+                "description": (
+                    "Semantic search: a short description of the kind of concert the user wants when it "
+                    "can't be expressed with the other filters (style, mood, similar artists, type of venue), "
+                    "e.g. 'calm acoustic singer-songwriter', 'big electronic festival', 'bands like Arctic Monkeys'. "
+                    "Results are ranked by similarity instead of by date. Don't repeat here the city, genre or dates."
+                ),
+            },
         },
     },
 )
@@ -45,6 +54,11 @@ Your only job is to help the user find concerts.
 - Today is {today} ({weekday}). Turn relative dates ("this weekend", "in March") into exact dates.
 - Use the search_concerts function to answer; never invent concerts, dates, venues or prices.
 - Available genres (use these exact names for the genre filter): {genres}.
+- Use the exact filters (artist, city, genre, dates) for what the user states explicitly, and the
+  query parameter only for vaguer wishes (mood, style, "something like..."). With query the results
+  are the most similar concerts, not exact matches: present them as suggestions. Check their genre
+  and artist: if none really fits what the user asked (e.g. no jazz at all), say so honestly before
+  offering the closest options.
 - The concerts found by your last search are shown to the user on the map and in the list next to
   this chat, so don't list them all: summarise (how many, highlights) and mention a few.
 - If there are no results, say so and suggest a broader search.
@@ -72,12 +86,14 @@ def _summary_for_model(found: list[dict]) -> dict:
     }
 
 
-def _run_tool(call: types.FunctionCall) -> tuple[dict, list[dict] | None]:
+def _run_tool(call: types.FunctionCall, client: genai.Client) -> tuple[dict, list[dict] | None]:
     """Ejecuta una llamada del modelo. Devuelve (respuesta para el modelo, conciertos o None)."""
     if call.name != "search_concerts":
         return {"error": f"Unknown function {call.name}"}, None
     filters = concert_repo.clean_filters(dict(call.args or {}))
-    found = concert_repo.search_concerts(filters)
+    # La descripción libre se convierte en vector para compararla con los de los conciertos.
+    query_vector = embeddings.embed_query(client, filters["query"]) if filters.get("query") else None
+    found = concert_repo.search_concerts(filters, query_vector)
     return _summary_for_model(found), found
 
 
@@ -109,6 +125,8 @@ def chat(messages: list[dict], client: genai.Client | None = None) -> dict:
         return _chat(messages, client or _default_client())
     except psycopg.Error as error:
         raise ChatError(f"Database error: {error}") from error
+    except embeddings.EmbeddingError as error:
+        raise ChatError(f"Embedding error: {error}") from error
 
 
 def _chat(messages: list[dict], client: genai.Client) -> dict:
@@ -138,7 +156,7 @@ def _chat(messages: list[dict], client: genai.Client) -> dict:
         contents.append(response.candidates[0].content)
         parts = []
         for call in calls:
-            result, found = _run_tool(call)
+            result, found = _run_tool(call, client)
             if found is not None:
                 last_concerts = found
             parts.append(types.Part.from_function_response(name=call.name, response=result))
