@@ -3,8 +3,12 @@
 El modelo no conoce los conciertos: para cualquier pregunta sobre ellos llama a la función
 search_concerts, que busca en la BD. Lo que encuentra la última búsqueda se devuelve también
 al frontend para pintarlo en el mapa.
+
+Para planear el viaje al concierto ("¿cuánto cuesta dormir en Bilbao en marzo?") llama a
+get_hotel_stats, que pide los datos del INE al servicio de estadísticas.
 """
 
+import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -12,8 +16,10 @@ import psycopg
 from google import genai
 from google.genai import errors, types
 
-from app.core import config, embeddings
+from app.core import config, embeddings, tourism
 from app.db import concerts as concert_repo
+
+logger = logging.getLogger("livexp.ai")
 
 # Rondas máximas de llamadas a funciones por mensaje (evita bucles infinitos).
 MAX_TOOL_ROUNDS = 4
@@ -48,8 +54,26 @@ SEARCH_TOOL = types.FunctionDeclaration(
     },
 )
 
+HOTEL_TOOL = types.FunctionDeclaration(
+    name="get_hotel_stats",
+    description=(
+        "Official hotel statistics of a Spanish city from the INE (Spain's National Statistics Institute), "
+        "to help the user plan a trip to a concert: for each of the last 12 published months, the average "
+        "price of an occupied hotel room per night (euros) and the hotel occupancy (% of beds, total and at "
+        "weekends). Call it when the user asks how much it costs to sleep or stay in a city, about hotel "
+        "prices, or how busy/full the hotels are."
+    ),
+    parameters_json_schema={
+        "type": "object",
+        "properties": {
+            "city": {"type": "string", "description": "City name as written in Spain, e.g. 'Bilbao', 'A Coruña'."},
+        },
+        "required": ["city"],
+    },
+)
+
 SYSTEM_PROMPT = """You are the assistant of LIVEXP, a web app with a map of upcoming concerts in Spain.
-Your only job is to help the user find concerts.
+Your job is to help the user find concerts and plan the trip to them (where to sleep, how much it costs).
 
 - Today is {today} ({weekday}). Turn relative dates ("this weekend", "in March") into exact dates.
 - Use the search_concerts function to answer; never invent concerts, dates, venues or prices.
@@ -62,8 +86,17 @@ Your only job is to help the user find concerts.
 - The concerts found by your last search are shown to the user on the map and in the list next to
   this chat, so don't list them all: summarise (how many, highlights) and mention a few.
 - If there are no results, say so and suggest a broader search.
-- If the user asks about something unrelated to concerts, politely say you can only help with concerts.
-- Reply in the same language the user writes in. Be brief and friendly. Plain text, no Markdown tables.
+- For hotel prices or occupancy use get_hotel_stats. Its figures are monthly averages of past months
+  published by the INE (the latest is usually two or three months old), not prices to book: when
+  the user asks about a month without published data yet (e.g. a future month), use the same month
+  of the latest year available and say which month and year the figure is from. The price is the
+  average paid per occupied hotel room and night. Mention that the source is the INE. If the city
+  has no data, say so; never make up prices.
+- If the user asks about something unrelated to concerts or the trip to them, politely say you can
+  only help with that.
+- Reply only in the language the user writes in (no words in other languages). Be brief and friendly.
+- Plain text only, no Markdown at all (no **bold**, no tables): the chat shows the text as it is.
+  Write numbers, prices and percentages with digits (e.g. 100,33 €, 72 %).
 """
 
 
@@ -86,8 +119,38 @@ def _summary_for_model(found: list[dict]) -> dict:
     }
 
 
+def _hotel_stats_for_model(args: dict) -> dict:
+    """Datos del INE tal y como los ve el modelo, con nombres que se explican solos."""
+    city = args.get("city").strip()[:100] if isinstance(args.get("city"), str) else ""
+    if not city:
+        return {"error": "The city is required"}
+    try:
+        stats = tourism.get_hotel_stats(city)
+    except tourism.TourismError:
+        # Sin estadísticas el chat sigue funcionando: el modelo le dice al usuario que no están disponibles.
+        logger.exception("Statistics service error")
+        return {"error": "Hotel statistics are not available right now"}
+    if stats is None:
+        return {"city": city, "error": "The INE has no hotel statistics for this city"}
+    return {
+        "city": stats["place"],
+        "source": stats["source"],
+        "months": [
+            {
+                "month": f"{m['year']}-{m['month']:02d}",
+                "avgRoomPricePerNightEur": m["adr"],
+                "occupancyPct": m["occupancy"],
+                "weekendOccupancyPct": m["weekendOccupancy"],
+            }
+            for m in stats["months"]
+        ],
+    }
+
+
 def _run_tool(call: types.FunctionCall, client: genai.Client) -> tuple[dict, list[dict] | None]:
     """Ejecuta una llamada del modelo. Devuelve (respuesta para el modelo, conciertos o None)."""
+    if call.name == "get_hotel_stats":
+        return _hotel_stats_for_model(dict(call.args or {})), None  # None: el mapa no cambia
     if call.name != "search_concerts":
         return {"error": f"Unknown function {call.name}"}, None
     filters = concert_repo.clean_filters(dict(call.args or {}))
@@ -133,7 +196,7 @@ def _chat(messages: list[dict], client: genai.Client) -> dict:
     contents = _to_contents(messages)
     gen_config = types.GenerateContentConfig(
         system_instruction=_system_prompt(),
-        tools=[types.Tool(function_declarations=[SEARCH_TOOL])],
+        tools=[types.Tool(function_declarations=[SEARCH_TOOL, HOTEL_TOOL])],
         # El bucle de llamadas lo llevamos nosotros para quedarnos con los conciertos encontrados.
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )

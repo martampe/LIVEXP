@@ -1,11 +1,12 @@
 """Tests del chatbot sin llamar a Gemini ni a la BD (se sustituyen por versiones falsas)."""
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from google.genai import errors, types
 
 import main
-from app.core import chatbot, config
+from app.core import chatbot, config, tourism
 from app.db import concerts as concert_repo
 
 CONCERT = {
@@ -237,3 +238,90 @@ def test_missing_api_key_becomes_chat_error(searches, monkeypatch):
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     with pytest.raises(chatbot.ChatError, match="GEMINI_API_KEY"):
         chatbot.chat(USER_ASKS)
+
+
+# ---- Estadísticas hoteleras (INE) ----
+
+BILBAO_STATS = {
+    "city": "Bilbao", "place": "Bilbao", "source": "INE",
+    "months": [
+        {"year": 2026, "month": 3, "adr": 100.33, "occupancy": 56.26, "weekendOccupancy": 67.04},
+        {"year": 2026, "month": 9, "adr": 148.01, "occupancy": 76.38, "weekendOccupancy": None},
+    ],
+}
+
+
+def test_hotel_stats_tool(searches, monkeypatch):
+    asked = []
+    monkeypatch.setattr(tourism, "get_hotel_stats", lambda city: asked.append(city) or BILBAO_STATS)
+    gemini = FakeGemini(
+        call_response("get_hotel_stats", {"city": " Bilbao "}),
+        text_response("In March 2026 a hotel room in Bilbao cost 100 € per night on average (INE)."),
+    )
+    result = chatbot.chat([{"role": "user", "content": "¿Cuánto cuesta dormir en Bilbao en marzo?"}], client=gemini)
+
+    assert asked == ["Bilbao"]
+    assert result["concerts"] is None  # el mapa no cambia
+    assert searches == []
+    response = gemini.requests[1]["contents"][-1].parts[0].function_response.response
+    assert response["city"] == "Bilbao"
+    assert response["months"][0] == {
+        "month": "2026-03", "avgRoomPricePerNightEur": 100.33, "occupancyPct": 56.26, "weekendOccupancyPct": 67.04,
+    }
+
+
+def test_hotel_tool_is_offered_to_the_model(searches):
+    gemini = FakeGemini(text_response("ok"))
+    chatbot.chat(USER_ASKS, client=gemini)
+    names = [f.name for f in gemini.requests[0]["config"].tools[0].function_declarations]
+    assert names == ["search_concerts", "get_hotel_stats"]
+
+
+@pytest.mark.parametrize("stats, expected_error", [
+    (None, "no hotel statistics"),                             # el INE no tiene la ciudad
+    (tourism.TourismError("down"), "not available right now"),  # el servicio no responde
+])
+def test_hotel_stats_errors_are_told_to_the_model(searches, monkeypatch, stats, expected_error):
+    def fake(city):
+        if isinstance(stats, Exception):
+            raise stats
+        return stats
+
+    monkeypatch.setattr(tourism, "get_hotel_stats", fake)
+    gemini = FakeGemini(call_response("get_hotel_stats", {"city": "Benalup"}), text_response("Sorry, no data."))
+    result = chatbot.chat(USER_ASKS, client=gemini)  # el chat no falla
+    assert result["reply"] == "Sorry, no data."
+    assert expected_error in gemini.requests[1]["contents"][-1].parts[0].function_response.response["error"]
+
+
+def test_hotel_stats_without_city(searches, monkeypatch):
+    monkeypatch.setattr(tourism, "get_hotel_stats", lambda city: pytest.fail("should not be called"))
+    gemini = FakeGemini(call_response("get_hotel_stats", {}), text_response("Which city?"))
+    chatbot.chat(USER_ASKS, client=gemini)
+    assert "error" in gemini.requests[1]["contents"][-1].parts[0].function_response.response
+
+
+# ---- Cliente del servicio de estadísticas ----
+
+def stats_client(status, body=None):
+    def handler(request):
+        assert request.url.path == "/tourism"
+        assert request.url.params["city"] == "Pamplona/Iruña"
+        return httpx2.Response(status, json=body or {})
+
+    return httpx2.Client(transport=httpx2.MockTransport(handler))
+
+
+def test_tourism_client():
+    assert tourism.get_hotel_stats("Pamplona/Iruña", stats_client(200, BILBAO_STATS)) == BILBAO_STATS
+    assert tourism.get_hotel_stats("Pamplona/Iruña", stats_client(404)) is None
+    with pytest.raises(tourism.TourismError):
+        tourism.get_hotel_stats("Pamplona/Iruña", stats_client(503))
+
+
+def test_tourism_client_service_down():
+    def refuse(request):
+        raise httpx2.ConnectError("connection refused")
+
+    with pytest.raises(tourism.TourismError):
+        tourism.get_hotel_stats("Bilbao", httpx2.Client(transport=httpx2.MockTransport(refuse)))

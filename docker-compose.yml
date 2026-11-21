@@ -58,6 +58,24 @@ services:
       DB_USER: livexp
       DB_PASSWORD: livexp
       DB_NAME: livexp
+      STATS_SERVICE_URL: http://stats:8000  # datos hoteleros del INE para el chatbot
+    depends_on:
+      db:
+        condition: service_healthy
+      stats:
+        condition: service_started
+
+  # Servicio de estadísticas (datos hoteleros del INE). Tampoco se publica: lo llama el servicio de IA.
+  # No necesita secretos: la API del INE es pública. Los datos se descargan con:
+  #   docker compose exec stats python -m app.core.ine
+  stats:
+    build: ./backend/stats-service
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: livexp
+      DB_PASSWORD: livexp
+      DB_NAME: livexp
     depends_on:
       db:
         condition: service_healthy

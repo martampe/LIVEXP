@@ -1,5 +1,5 @@
 -- LiveXP · esquema inicial
--- Tablas: users, concerts, user_favorites, password_resets, concert_embeddings.
+-- Tablas: users, concerts, user_favorites, password_resets, concert_embeddings, tourism_stats.
 -- Es seguro volver a ejecutarlo: todo usa IF NOT EXISTS.
 -- Ejecutar con:  psql -U postgres -d livehub -f db/init.sql
 
@@ -86,3 +86,17 @@ CREATE TABLE IF NOT EXISTS concert_embeddings (
 -- Sin índice vectorial (HNSW) a propósito: con unos miles de conciertos la búsqueda exacta
 -- (comparar con todos) tarda milisegundos y, combinada con filtros, no pierde resultados.
 -- Si los datos crecieran mucho: CREATE INDEX ... USING hnsw (embedding vector_cosine_ops).
+
+-- Estadísticas hoteleras del INE por punto turístico y mes (servicio de estadísticas).
+-- Es una caché: el INE publica una vez al mes, así que se descarga con un comando
+-- (python -m app.core.ine) en vez de consultarlo en cada petición.
+CREATE TABLE IF NOT EXISTS tourism_stats (
+    place             VARCHAR(100)  NOT NULL,  -- punto turístico tal y como lo nombra el INE
+    year              SMALLINT      NOT NULL,
+    month             SMALLINT      NOT NULL CHECK (month BETWEEN 1 AND 12),
+    adr               NUMERIC(8, 2),           -- tarifa media diaria por habitación ocupada (€)
+    occupancy         NUMERIC(5, 2),           -- grado de ocupación por plazas (%)
+    weekend_occupancy NUMERIC(5, 2),           -- ídem en fin de semana (%)
+    updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (place, year, month)
+);

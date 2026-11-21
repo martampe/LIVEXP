@@ -18,6 +18,10 @@ EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
 # No es configurable: tiene que coincidir con vector(768) de concert_embeddings en db/init.sql.
 EMBEDDING_DIM = 768
 
+# Servicio de estadísticas del INE (backend/stats-service). En Docker: http://stats:8000.
+STATS_SERVICE_URL = os.getenv("STATS_SERVICE_URL", "http://127.0.0.1:8001")
+STATS_TIMEOUT_S = float(os.getenv("STATS_TIMEOUT_S", "10"))
+
 # Misma base de datos que el gateway (mismos nombres de variables).
 DB = {
     "user": os.getenv("DB_USER", "postgres"),

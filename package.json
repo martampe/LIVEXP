@@ -4,16 +4,18 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "setup": "npm install && npm --prefix backend/gateway-service install && uv --directory backend/python-service sync",
-    "dev": "concurrently -k -n api,ai,web -c magenta,cyan,green \"npm:dev:api\" \"npm:dev:ai\" \"npm:dev:web\"",
+    "setup": "npm install && npm --prefix backend/gateway-service install && uv --directory backend/python-service sync && uv --directory backend/stats-service sync",
+    "dev": "concurrently -k -n api,ai,stats,web -c magenta,cyan,yellow,green \"npm:dev:api\" \"npm:dev:ai\" \"npm:dev:stats\" \"npm:dev:web\"",
     "dev:api": "npm --prefix backend/gateway-service run dev",
     "dev:ai": "uv --directory backend/python-service run uvicorn main:app --host 127.0.0.1 --port 8000 --reload",
+    "dev:stats": "uv --directory backend/stats-service run uvicorn main:app --host 127.0.0.1 --port 8001 --reload",
     "dev:web": "serve frontend/src -l 5500 --no-clipboard",
-    "test": "npm --prefix backend/gateway-service test && uv --directory backend/python-service run pytest -q",
+    "test": "npm --prefix backend/gateway-service test && uv --directory backend/python-service run pytest -q && uv --directory backend/stats-service run pytest -q",
     "tm:check": "npm --prefix backend/gateway-service run tm:check --",
     "tm:import": "npm --prefix backend/gateway-service run tm:import --",
     "ai:embed": "uv --directory backend/python-service run python -m app.core.embeddings",
-    "db:init": "npm --prefix backend/gateway-service run db:init"
+    "db:init": "npm --prefix backend/gateway-service run db:init",
+    "stats:sync": "uv --directory backend/stats-service run python -m app.core.ine"
   },
   "author": "",
   "license": "ISC",
