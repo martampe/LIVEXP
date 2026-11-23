@@ -1,6 +1,7 @@
 """Embeddings de los conciertos para la búsqueda semántica del chatbot.
 
-Cada concierto se convierte en un texto corto (nombre, artista, género, lugar) y Gemini lo
+Cada concierto se convierte en un texto corto (nombre, artista, género y, si se encontró
+en Wikidata, la descripción y los estilos del artista) y Gemini lo
 convierte en un vector de 768 números. Conciertos parecidos tienen vectores cercanos, así que
 luego se podrá buscar "algo tranquilo tipo cantautor" aunque ninguna palabra coincida.
 
@@ -41,18 +42,31 @@ class RateLimitError(EmbeddingError):
 
 
 def concert_text(concert: dict) -> str:
-    """Texto que se vectoriza. Solo lo que describe *qué* es el concierto: la fecha y el precio
-    no aportan significado y ya se filtran con SQL."""
+    """Texto que se vectoriza. Solo lo que describe *qué música* es: la fecha, el precio y el lugar
+    no aportan significado musical y ya se filtran con SQL. El lugar además sesgaba las
+    recomendaciones (salían conciertos de la misma ciudad que los favoritos, no del mismo estilo)."""
     lines = [concert["name"]]
     if concert["artist"] and concert["artist"] != concert["name"]:
         lines.append(f"Artist: {concert['artist']}")
     genres = [g for g in (concert["genre"], concert["subgenre"]) if g]
     if genres:
         lines.append("Genre: " + ", ".join(dict.fromkeys(genres)))  # sin repetir si son iguales
-    place = [p for p in (concert["venue_name"], concert["city"]) if p]
-    if place:
-        lines.append("Venue: " + ", ".join(place))
+    lines += artist_lines(concert)
     return "\n".join(lines)
+
+
+def artist_lines(artist: dict) -> list[str]:
+    """Lo que dice Wikidata del artista (tabla artists; ver app/core/wikidata.py). Es lo que
+    distingue de verdad un estilo de otro: Ticketmaster solo da un género general."""
+    lines = []
+    if artist.get("artist_description"):
+        lines.append(f"About the artist: {artist['artist_description']}")
+    if artist.get("artist_genres"):
+        lines.append("Artist styles: " + ", ".join(artist["artist_genres"]))
+    origin = [artist.get("artist_country"), artist.get("artist_start_year") and f"since {artist['artist_start_year']}"]
+    if any(origin):
+        lines.append("Artist origin: " + ", ".join(str(o) for o in origin if o))
+    return lines
 
 
 def content_hash(text: str) -> str:

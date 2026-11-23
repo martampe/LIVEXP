@@ -6,6 +6,9 @@ al frontend para pintarlo en el mapa.
 
 Para planear el viaje al concierto ("¿cuánto cuesta dormir en Bilbao en marzo?") llama a
 get_hotel_stats, que pide los datos del INE al servicio de estadísticas.
+
+Para "algo parecido a Arctic Monkeys", search_concerts recibe similar_to: los estilos del artista
+salen de Wikidata (app/core/wikidata.py) y con ellos se hace la búsqueda semántica.
 """
 
 import logging
@@ -16,10 +19,14 @@ import psycopg
 from google import genai
 from google.genai import errors, types
 
-from app.core import config, embeddings, tourism
+from app.core import config, embeddings, tourism, wikidata
+from app.db import artists as artist_repo
 from app.db import concerts as concert_repo
 
 logger = logging.getLogger("livexp.ai")
+
+# Segundos máximos para consultar en Wikidata, durante el chat, un artista que no está en la caché.
+WIKIDATA_CHAT_TIMEOUT_S = 5
 
 # Rondas máximas de llamadas a funciones por mensaje (evita bucles infinitos).
 MAX_TOOL_ROUNDS = 4
@@ -48,6 +55,14 @@ SEARCH_TOOL = types.FunctionDeclaration(
                     "can't be expressed with the other filters (style, mood, similar artists, type of venue), "
                     "e.g. 'calm acoustic singer-songwriter', 'big electronic festival', 'bands like Arctic Monkeys'. "
                     "Results are ranked by similarity instead of by date. Don't repeat here the city, genre or dates."
+                ),
+            },
+            "similar_to": {
+                "type": "string",
+                "description": (
+                    "Name of ONE artist or band the user likes, to find concerts by similar artists "
+                    "(e.g. 'Arctic Monkeys' for 'bands like Arctic Monkeys'). The artist doesn't need to have "
+                    "concerts. Results are ranked by similarity and exclude that artist's own concerts."
                 ),
             },
         },
@@ -83,6 +98,11 @@ Your job is to help the user find concerts and plan the trip to them (where to s
   are the most similar concerts, not exact matches: present them as suggestions. Check their genre
   and artist: if none really fits what the user asked (e.g. no jazz at all), say so honestly before
   offering the closest options.
+- When the user wants artists similar to one they like ("something like Arctic Monkeys", "I love
+  Rosalía, what else could I see?"), use similar_to with that artist (you can add city or dates).
+  The result includes what Wikidata says about the artist (similarTo): use it to explain briefly why
+  the suggestions fit. These results exclude the artist itself: if the user also wants that artist's
+  own concerts, search them with the artist filter.
 - The concerts found by your last search are shown to the user on the map and in the list next to
   this chat, so don't list them all: summarise (how many, highlights) and mention a few.
 - If there are no results, say so and suggest a broader search.
@@ -154,10 +174,52 @@ def _run_tool(call: types.FunctionCall, client: genai.Client) -> tuple[dict, lis
     if call.name != "search_concerts":
         return {"error": f"Unknown function {call.name}"}, None
     filters = concert_repo.clean_filters(dict(call.args or {}))
+    similar = None
+    if filters.get("similar_to"):
+        similar = _artist_profile(filters["similar_to"])
+        query_text = _similar_query_text(filters["similar_to"], similar, filters.get("query"))
+    else:
+        query_text = filters.get("query")
     # La descripción libre se convierte en vector para compararla con los de los conciertos.
-    query_vector = embeddings.embed_query(client, filters["query"]) if filters.get("query") else None
+    query_vector = embeddings.embed_query(client, query_text) if query_text else None
     found = concert_repo.search_concerts(filters, query_vector)
-    return _summary_for_model(found), found
+    summary = _summary_for_model(found)
+    if filters.get("similar_to"):
+        summary["similarTo"] = _similar_for_model(filters["similar_to"], similar)
+    return summary, found
+
+
+def _artist_profile(name: str) -> dict | None:
+    """Datos de Wikidata del artista: de la caché (tabla artists) o, si nunca se buscó, en vivo
+    (y se guardan). None si no está en Wikidata o no responde: se busca solo con el nombre."""
+    artist = artist_repo.find_artist(name)
+    if artist is None:
+        try:
+            artist = wikidata.lookup_artist(name, wikidata.default_client(WIKIDATA_CHAT_TIMEOUT_S))
+        except wikidata.WikidataError:
+            logger.warning("Wikidata lookup failed for %r", name, exc_info=True)
+            return None
+        artist_repo.save_artists([artist])
+    return artist if artist["wikidata_id"] else None
+
+
+def _similar_query_text(name: str, artist: dict | None, query: str | None) -> str:
+    """Texto que se vectoriza para buscar artistas parecidos: los mismos campos que el texto de
+    los conciertos (embeddings.artist_lines), para que se parezcan los de estilo parecido."""
+    lines = [f"Music similar to {name}"]
+    if artist:
+        lines += embeddings.artist_lines({f"artist_{key}": value for key, value in artist.items()})
+    if query:
+        lines.append(query)
+    return "\n".join(lines)
+
+
+def _similar_for_model(name: str, artist: dict | None) -> dict:
+    if not artist:
+        return {"name": name, "note": "Not found in Wikidata: the search only used the name"}
+    info = {"name": name, "description": artist["description"], "styles": artist["genres"],
+            "country": artist["country"], "since": artist["start_year"]}
+    return {key: value for key, value in info.items() if value}
 
 
 def _to_contents(messages: list[dict]) -> list[types.Content]:

@@ -22,6 +22,12 @@ EMBEDDING_DIM = 768
 STATS_SERVICE_URL = os.getenv("STATS_SERVICE_URL", "http://127.0.0.1:8001")
 STATS_TIMEOUT_S = float(os.getenv("STATS_TIMEOUT_S", "10"))
 
+# Wikidata (datos de los artistas, ver app/core/wikidata.py). Wikimedia exige un User-Agent que
+# identifique la aplicación con un contacto (email o URL); sin él responde 403.
+# https://meta.wikimedia.org/wiki/User-Agent_policy
+WIKIDATA_USER_AGENT = os.getenv("WIKIDATA_USER_AGENT", "").strip()
+WIKIDATA_TIMEOUT_S = float(os.getenv("WIKIDATA_TIMEOUT_S", "20"))
+
 # Misma base de datos que el gateway (mismos nombres de variables).
 DB = {
     "user": os.getenv("DB_USER", "postgres"),

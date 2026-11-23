@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from google.genai import errors, types
 
 import main
-from app.core import chatbot, config, tourism
+from app.core import chatbot, config, tourism, wikidata
+from app.db import artists as artist_repo
 from app.db import concerts as concert_repo
 
 CONCERT = {
@@ -113,6 +114,81 @@ def test_semantic_search_embeds_the_query(searches):
     assert embed_request["contents"] == ["calm acoustic singer-songwriter"]
     assert embed_request["config"].task_type == "RETRIEVAL_QUERY"
     assert len(searches.vectors[0]) == config.EMBEDDING_DIM
+
+
+ARCTIC_MONKEYS = {
+    "name": "Arctic Monkeys", "wikidata_id": "Q19370", "description": "English rock band",
+    "genres": ["indie rock", "garage rock"], "country": "United Kingdom", "start_year": 2002,
+}
+
+
+@pytest.fixture
+def artists(monkeypatch):
+    """Sustituye la tabla artists y Wikidata. artists.cache: lo guardado; artists.lookups: consultas a Wikidata."""
+    class Artists:
+        cache = {}
+        lookups = []
+        saved = []
+        wikidata_result = None  # lo que devuelve Wikidata (o una excepción)
+
+    def lookup(name, client):
+        Artists.lookups.append(name)
+        if isinstance(Artists.wikidata_result, Exception):
+            raise Artists.wikidata_result
+        return Artists.wikidata_result
+
+    monkeypatch.setattr(artist_repo, "find_artist", lambda name: Artists.cache.get(name.lower()))
+    monkeypatch.setattr(artist_repo, "save_artists", lambda rows: Artists.saved.extend(rows))
+    monkeypatch.setattr(wikidata, "lookup_artist", lookup)
+    monkeypatch.setattr(wikidata, "default_client", lambda timeout_s=None: None)
+    Artists.cache, Artists.lookups, Artists.saved = {}, [], []
+    return Artists
+
+
+def test_similar_artist_search_uses_wikidata_styles(searches, artists):
+    artists.cache["arctic monkeys"] = ARCTIC_MONKEYS
+    gemini = FakeGemini(
+        call_response("search_concerts", {"similar_to": "Arctic Monkeys", "city": "Madrid"}),
+        text_response("Some indie rock bands you may like."),
+    )
+    chatbot.chat(USER_ASKS, client=gemini)
+
+    assert searches == [{"city": "Madrid", "similar_to": "Arctic Monkeys"}]
+    assert gemini.requests[1]["contents"] == [
+        "Music similar to Arctic Monkeys\nAbout the artist: English rock band\n"
+        "Artist styles: indie rock, garage rock\nArtist origin: United Kingdom, since 2002"
+    ]
+    assert artists.lookups == []  # estaba en la caché: no se consulta Wikidata
+    response_part = gemini.requests[2]["contents"][-1].parts[0].function_response
+    assert response_part.response["similarTo"]["styles"] == ["indie rock", "garage rock"]
+
+
+def test_similar_artist_not_in_cache_is_looked_up_and_saved(searches, artists):
+    artists.wikidata_result = ARCTIC_MONKEYS
+    gemini = FakeGemini(call_response("search_concerts", {"similar_to": "Arctic Monkeys"}), text_response("ok"))
+    chatbot.chat(USER_ASKS, client=gemini)
+
+    assert artists.lookups == ["Arctic Monkeys"]
+    assert artists.saved == [ARCTIC_MONKEYS]
+    assert "indie rock" in gemini.requests[1]["contents"][0]
+
+
+@pytest.mark.parametrize("wikidata_result", [
+    {**ARCTIC_MONKEYS, "wikidata_id": None, "description": None, "genres": []},  # no está en Wikidata
+    wikidata.WikidataError("Wikidata error 503"),                             # Wikidata no responde
+])
+def test_similar_artist_without_wikidata_uses_only_the_name(searches, artists, wikidata_result):
+    artists.wikidata_result = wikidata_result
+    gemini = FakeGemini(
+        call_response("search_concerts", {"similar_to": "Arctic Monkeys", "query": "loud guitars"}),
+        text_response("ok"),
+    )
+    result = chatbot.chat(USER_ASKS, client=gemini)
+
+    assert result["concerts"] == [CONCERT]  # el chat sigue funcionando
+    assert gemini.requests[1]["contents"] == ["Music similar to Arctic Monkeys\nloud guitars"]
+    response_part = gemini.requests[2]["contents"][-1].parts[0].function_response
+    assert "Not found in Wikidata" in response_part.response["similarTo"]["note"]
 
 
 def test_exact_search_does_not_embed(searches):

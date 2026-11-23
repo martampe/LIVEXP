@@ -13,6 +13,13 @@ Concert finder with an interactive map. Work in progress; for now it includes:
   concerts it finds are shown on the map.
 - Semantic search in the assistant: vaguer wishes ("something calm, acoustic singer-songwriter") are
   matched by meaning using Gemini embeddings stored in PostgreSQL (pgvector).
+- Similar artist search: ask the assistant for "bands like Arctic Monkeys" and it looks up the artist's styles
+  in Wikidata to find concerts by similar artists, even if that artist has no concerts.
+- Recommendations based on your taste ("Recommended for you" button): concerts close to the average of your
+  favorites' embeddings (vector search with pgvector).
+- Artist data from Wikidata (Web of Data): description, styles, country and start year of each artist, added
+  to the text of each concert's embedding. Ticketmaster only gives a broad genre ("Rock"), so this is what
+  tells an indie rock band from a heavy metal one.
 - Trip planning with official hotel statistics from the INE (Spain's National Statistics Institute): average
   price per hotel room and night and hotel occupancy per city and month. Each concert's popup on the map shows
   them for the concert's month, and the assistant answers questions like "how much does it cost to sleep in
@@ -41,7 +48,8 @@ db/init.sql                database schema
    npm run dev     # API (3000) + AI service (8000) + statistics service (8001) + frontend (5500)
    npm test        # tests
    ```
-4. Load the data (see [Data](#data)): `npm run tm:import`, then `npm run ai:embed` and `npm run stats:sync`.
+4. Load the data (see [Data](#data)): `npm run tm:import`, then `npm run ai:artists`, `npm run ai:embed` and
+   `npm run stats:sync`.
 5. Open `http://localhost:5500/asset/index.html`.
 
 ## API documentation (OpenAPI)
@@ -63,6 +71,7 @@ Runs the database, the API, the AI service, the statistics service and the web a
 ```
 docker compose up -d --build                                  # start (the first time it creates the schema)
 docker compose exec api node scripts/ticketmaster-import.js   # import concerts
+docker compose exec ai python -m app.core.wikidata            # artist data from Wikidata
 docker compose exec ai python -m app.core.embeddings          # embeddings for the semantic search
 docker compose exec stats python -m app.core.ine              # INE hotel statistics
 docker compose down                                           # stop (data is kept)
@@ -81,7 +90,7 @@ docker compose down                                           # stop (data is ke
 
 ## Data
 
-All three commands can be run again safely; run them in this order after importing new concerts.
+All the commands can be run again safely; run them in this order after importing new concerts.
 
 ### Ticketmaster
 
@@ -95,13 +104,33 @@ npm run tm:import                          # import all concerts in Spain (next 
 It can be run again without creating duplicates: existing concerts are updated. It's worth running it from time
 to time to keep new concerts and cancellations up to date.
 
+### Artists from Wikidata
+
+```
+npm run ai:artists
+```
+
+Looks up every artist of the upcoming concerts in Wikidata and stores in `artists` their description
+("English rock band"), styles ("indie rock", "garage rock"), country and start year. For each name it:
+
+1. Searches Wikidata (`wbsearchentities`) and keeps the results whose name or alias is exactly the same
+   (ignoring case and accents).
+2. Asks for those candidates with one SPARQL query per batch of 25 artists, and only accepts music artists:
+   items with a MusicBrainz (P434) or Spotify (P1902) artist ID. That way "Queen" is the band and not a queen.
+
+Artists not found (tribute shows, small local bands, festivals) are stored too, so they are not searched
+again until 30 days later; their concerts keep only the Ticketmaster data. Wikimedia requires a User-Agent
+with a way to contact you: set `WIKIDATA_USER_AGENT` in `backend/python-service/.env` (see `.env.example`).
+Run `npm run ai:embed` afterwards so the embeddings include the new data.
+
 ### Embeddings (semantic search)
 
 ```
 npm run ai:embed
 ```
 
-Turns each upcoming concert (name, artist, genre, venue) into a 768-number vector with Gemini
+Turns each upcoming concert (name, artist, genre and the artist's Wikidata data; not the date, price or
+place, which say nothing about the music and are filtered with SQL) into a 768-number vector with Gemini
 (`gemini-embedding-001`) and stores it in `concert_embeddings`. Only new or changed concerts are embedded
 (it compares a hash of the text and the model). On Gemini's free tier it waits a minute whenever it hits
 the limit of 100 texts per minute. Concerts without an embedding still appear in normal searches, but not
@@ -125,4 +154,4 @@ Run it once a month to get the latest figures. City names are matched to the INE
 statistics.
 
 After pulling these changes into an existing Docker DB, apply the schema again (see above) to create
-`tourism_stats`.
+`tourism_stats` and `artists`.

@@ -5,12 +5,16 @@ from app.db.concerts import _connect, vector_literal
 
 def upcoming_concerts() -> list[dict]:
     """Conciertos que puede devolver el chatbot (mismos criterios que search_concerts),
-    con el hash y el modelo de su embedding actual (None si todavía no tiene)."""
+    con el hash y el modelo de su embedding actual (None si todavía no tiene) y los datos de
+    Wikidata del artista (None si no se encontró)."""
     with _connect() as conn:
         return conn.execute(
-            """SELECT c.concert_id, c.name, c.artist, c.genre, c.subgenre, c.venue_name, c.city,
+            """SELECT c.concert_id, c.name, c.artist, c.genre, c.subgenre,
+                      a.description AS artist_description, a.genres AS artist_genres,
+                      a.country AS artist_country, a.start_year AS artist_start_year,
                       e.content_hash, e.model
                FROM concerts c
+               LEFT JOIN artists a ON a.name = c.artist AND a.wikidata_id IS NOT NULL
                LEFT JOIN concert_embeddings e ON e.concert_id = c.concert_id
                WHERE c.start_date >= CURRENT_DATE
                  AND c.latitude IS NOT NULL AND c.longitude IS NOT NULL

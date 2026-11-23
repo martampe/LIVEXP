@@ -10,6 +10,7 @@ import concertRoutes from './route/concertRoutes.js';
 import favoriteRoutes from './route/favoriteRoutes.js';
 import chatRoutes from './route/chatRoutes.js';
 import tourismRoutes from './route/tourismRoutes.js';
+import recommendationRoutes from './route/recommendationRoutes.js';
 
 // Documentación OpenAPI de la API (escrita a mano: Express no la genera).
 const openApiSpec = YAML.parse(fs.readFileSync(new URL('../openapi.yaml', import.meta.url), 'utf8'));
@@ -28,6 +29,7 @@ app.use('/api/v1/concerts', concertRoutes);
 app.use('/api/v1/favorites', favoriteRoutes);
 app.use('/api/v1/chat', chatRoutes);
 app.use('/api/v1/tourism', tourismRoutes);
+app.use('/api/v1/recommendations', recommendationRoutes);
 
 // Documentación pública (sin token): el documento en JSON y Swagger UI para probar la API.
 app.get('/api/v1/openapi.json', (req, res) => res.json(openApiSpec));

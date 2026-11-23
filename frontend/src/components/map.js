@@ -1,4 +1,6 @@
-import { getConcerts, getGenres, getFavorites, setFavorite, getHotelStats } from '../service/api.js';
+import {
+  getConcerts, getGenres, getFavorites, setFavorite, getHotelStats, getRecommendations,
+} from '../service/api.js';
 
 // Pantalla principal (#/map): mapa Leaflet + buscador + lista de resultados.
 // Leaflet se carga como script global (window.L) desde index.html.
@@ -619,6 +621,35 @@ export function setupMapView() {
       /* el resto del mapa sigue funcionando */
     }
   }
+
+  // ---- Recomendaciones según los favoritos (búsqueda vectorial en el servicio de IA) ----
+
+  function showEmpty(text) {
+    markers.clearLayers();
+    showMessage(text);
+  }
+
+  async function showRecommendations() {
+    if (!map) return;
+    const id = ++requestId; // una búsqueda anterior que llegue tarde no debe pisar estos resultados
+    resultsTitle.textContent = 'Recommended for you';
+    showMessage('Looking for concerts you may like…');
+    try {
+      const { basedOn, concerts } = await getRecommendations();
+      if (id !== requestId) return;
+      if (basedOn === 0) {
+        showEmpty('Save some concerts as favorites and we will recommend similar ones.');
+      } else if (concerts.length === 0) {
+        showEmpty('No new concerts similar to your favorites right now.');
+      } else {
+        render(concerts);
+      }
+    } catch (err) {
+      if (id === requestId) showMessage(err.message || 'Could not load your recommendations.');
+    }
+  }
+
+  document.getElementById('recommend-btn').addEventListener('click', showRecommendations);
 
   // Conciertos que ha encontrado el chatbot (components/chat.js): se pintan en el mapa y la lista.
   window.addEventListener('showconcerts', ({ detail }) => {

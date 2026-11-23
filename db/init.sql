@@ -1,5 +1,5 @@
 -- LiveXP · esquema inicial
--- Tablas: users, concerts, user_favorites, password_resets, concert_embeddings, tourism_stats.
+-- Tablas: users, concerts, user_favorites, password_resets, concert_embeddings, tourism_stats, artists.
 -- Es seguro volver a ejecutarlo: todo usa IF NOT EXISTS.
 -- Ejecutar con:  psql -U postgres -d livehub -f db/init.sql
 
@@ -99,4 +99,18 @@ CREATE TABLE IF NOT EXISTS tourism_stats (
     weekend_occupancy NUMERIC(5, 2),           -- ídem en fin de semana (%)
     updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
     PRIMARY KEY (place, year, month)
+);
+
+-- Datos de los artistas sacados de Wikidata (Web of Data) para enriquecer la búsqueda semántica:
+-- Ticketmaster solo da un género muy general ("Rock") y Wikidata, los estilos ("indie rock",
+-- "post-punk revival"), el país y desde cuándo toca. Es una caché: se rellena con un comando
+-- (python -m app.core.wikidata) y cada artista se vuelve a consultar pasados 30 días.
+CREATE TABLE IF NOT EXISTS artists (
+    name        VARCHAR(200) PRIMARY KEY,         -- tal y como viene de Ticketmaster (concerts.artist)
+    wikidata_id VARCHAR(20),                      -- NULL: se buscó y no se encontró
+    description VARCHAR(300),                     -- p. ej. "English rock band"
+    genres      TEXT[]       NOT NULL DEFAULT '{}',
+    country     VARCHAR(100),
+    start_year  SMALLINT,                         -- año en que empezó (fundación o inicio de carrera)
+    checked_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );

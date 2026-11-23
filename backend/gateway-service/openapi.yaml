@@ -25,6 +25,8 @@ tags:
     description: Favorite concerts of the logged-in user
   - name: Chat
     description: AI assistant to search concerts
+  - name: Recommendations
+    description: Concerts similar to the user's favorites
   - name: Tourism
     description: INE hotel statistics of a city
   - name: Health
@@ -338,8 +340,9 @@ paths:
       description: |
         The client sends the whole conversation (the server keeps no state) and the gateway
         forwards it to the AI service. The assistant searches the concerts with Gemini function
-        calling (exact filters and semantic search with embeddings) and can answer questions about
-        hotel prices with the INE statistics.
+        calling (exact filters, semantic search with embeddings and artists similar to one the user
+        likes, with the artist's styles from Wikidata) and can answer questions about hotel prices
+        with the INE statistics.
       security:
         - bearerAuth: []
       requestBody:
@@ -363,6 +366,52 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '502':
           description: The AI service or Gemini failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: The AI service cannot be reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/recommendations:
+    get:
+      tags: [Recommendations]
+      summary: Concerts recommended from the user's favorites
+      description: |
+        Vector search with pgvector: the user's taste is the average of the embeddings of their
+        favorite concerts, and the recommendations are the nearest upcoming concerts (cosine distance).
+        Favorites and concerts by artists already in favorites are left out, and there is one concert
+        per artist (at most 20). The gateway forwards the request to the AI service with the user of the token.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Recommendations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [basedOn, concerts]
+                properties:
+                  basedOn:
+                    type: integer
+                    description: Favorites used to compute the taste. 0 if the user has no favorites (then `concerts` is empty).
+                    example: 3
+                  concerts:
+                    type: array
+                    description: Most similar first
+                    items:
+                      $ref: '#/components/schemas/Concert'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          description: The AI service returned an error
           content:
             application/json:
               schema:

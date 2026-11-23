@@ -13,7 +13,7 @@ DIM = config.EMBEDDING_DIM
 def concert(concert_id, name="Rock Night", **extra):
     row = {
         "concert_id": concert_id, "name": name, "artist": "The Band", "genre": "Rock", "subgenre": "Hard Rock",
-        "venue_name": "BEC", "city": "Bilbao", "content_hash": None, "model": None,
+        "content_hash": None, "model": None,
     }
     return row | extra
 
@@ -52,13 +52,31 @@ def db(monkeypatch):
 
 def test_concert_text():
     assert embeddings.concert_text(concert("c-1")) == (
-        "Rock Night\nArtist: The Band\nGenre: Rock, Hard Rock\nVenue: BEC, Bilbao"
-    )
+        "Rock Night\nArtist: The Band\nGenre: Rock, Hard Rock"
+    )  # sin el lugar: no dice nada de la música y sesgaría las recomendaciones hacia la misma ciudad
 
 
 def test_concert_text_skips_empty_and_repeated_fields():
-    row = concert("c-1", name="Rosalía", artist="Rosalía", genre="Pop", subgenre="Pop", venue_name=None)
-    assert embeddings.concert_text(row) == "Rosalía\nGenre: Pop\nVenue: Bilbao"
+    row = concert("c-1", name="Rosalía", artist="Rosalía", genre="Pop", subgenre="Pop")
+    assert embeddings.concert_text(row) == "Rosalía\nGenre: Pop"
+
+
+def test_concert_text_with_wikidata_artist():
+    row = concert(
+        "c-1", artist_description="English rock band", artist_genres=["indie rock", "garage rock"],
+        artist_country="United Kingdom", artist_start_year=2002,
+    )
+    assert embeddings.concert_text(row) == (
+        "Rock Night\nArtist: The Band\nGenre: Rock, Hard Rock\n"
+        "About the artist: English rock band\nArtist styles: indie rock, garage rock\n"
+        "Artist origin: United Kingdom, since 2002"
+    )
+
+
+def test_concert_text_with_partial_wikidata_artist():
+    row = concert("c-1", artist_description=None, artist_genres=[], artist_country=None, artist_start_year=1990)
+    assert "Artist origin: since 1990" in embeddings.concert_text(row)
+    assert "About the artist" not in embeddings.concert_text(row)
 
 
 def test_new_concerts_are_embedded(db):

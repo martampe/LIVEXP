@@ -113,6 +113,12 @@ export async function setFavorite(concertId, on) {
   await authRequest(on ? 'PUT' : 'DELETE', path, 'Could not update your favorites');
 }
 
+// Conciertos parecidos a los favoritos del usuario: { basedOn, concerts }.
+// basedOn = 0 si no tiene favoritos (no hay con qué recomendar).
+export async function getRecommendations() {
+  return getJson('/recommendations', 'Could not load your recommendations');
+}
+
 // Chatbot de búsqueda. messages: conversación entera [{ role: 'user' | 'assistant', content }].
 // Devuelve { reply, concerts } (concerts es null si el asistente no buscó en este turno).
 export async function sendChatMessage(messages) {

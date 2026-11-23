@@ -17,6 +17,8 @@ MAP_LIMIT = 200
 # En la búsqueda semántica siempre hay "algo parecido" (se ordena por cercanía, no se descarta):
 # solo se devuelven los más cercanos para no llenar el mapa de resultados poco relacionados.
 SEMANTIC_LIMIT = 30
+# Recomendaciones según los favoritos del usuario (una por artista).
+RECOMMEND_LIMIT = 20
 TEXT_MAX = 100
 QUERY_MAX = 200
 DATE_REGEX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -61,6 +63,7 @@ def clean_filters(args: dict) -> dict:
         "date_from": _date(args.get("date_from")),
         "date_to": _date(args.get("date_to")),
         "query": _text(args.get("query"), QUERY_MAX),
+        "similar_to": _text(args.get("similar_to")),
     }
     return {key: value for key, value in filters.items() if value}
 
@@ -111,6 +114,10 @@ def search_concerts(filters: dict, query_vector: list[float] | None = None) -> l
     if date_to := filters.get("date_to"):
         conditions.append("c.start_date <= %s::date")
         params.append(date_to)
+    if similar_to := filters.get("similar_to"):
+        # Se buscan artistas parecidos: sus propios conciertos serían los más cercanos y taparían al resto.
+        conditions.append("(c.artist IS NULL OR LOWER(c.artist) <> LOWER(%s))")
+        params.append(similar_to)
 
     if query_vector is None:
         join = ""
@@ -145,6 +152,62 @@ def search_concerts(filters: dict, query_vector: list[float] | None = None) -> l
             params,
         ).fetchall()
     return [_public_concert(row) for row in rows]
+
+
+def recommend_concerts(user_id: str) -> dict:
+    """Recomendaciones según el gusto del usuario: {basedOn, concerts}.
+
+    El gusto es la media de los embeddings de sus conciertos favoritos (también los ya pasados):
+    un punto "en medio" de lo que le gusta. Se recomiendan los próximos conciertos más cercanos a
+    ese punto, sin sus favoritos ni conciertos de artistas que ya tiene en favoritos (eso ya lo
+    conoce), y uno por artista (si no, un artista con muchas fechas llenaría la lista).
+    Cada vector se normaliza antes de la media para que todos los favoritos pesen lo mismo.
+    basedOn: favoritos con embedding (0 = no hay con qué recomendar).
+    """
+    with _connect() as conn:
+        rows = conn.execute(
+            """WITH favorites AS (
+                   SELECT f.concert_id, c.artist, e.embedding
+                   FROM user_favorites f
+                   JOIN concerts c ON c.concert_id = f.concert_id
+                   LEFT JOIN concert_embeddings e ON e.concert_id = f.concert_id AND e.model = %(model)s
+                   WHERE f.user_id = %(user_id)s
+               ), taste AS (
+                   SELECT AVG(l2_normalize(embedding)) AS taste_vector, COUNT(embedding) AS based_on
+                   FROM favorites
+               ), nearest AS (
+                   -- DISTINCT ON se queda con la primera fila de cada artista según el ORDER BY: la más cercana.
+                   SELECT DISTINCT ON (LOWER(COALESCE(c.artist, c.name)))
+                          c.*, e.embedding <=> taste.taste_vector AS distance
+                   FROM concerts c
+                   JOIN concert_embeddings e ON e.concert_id = c.concert_id AND e.model = %(model)s
+                   CROSS JOIN taste
+                   WHERE taste.taste_vector IS NOT NULL
+                     AND c.start_date >= CURRENT_DATE
+                     AND c.latitude IS NOT NULL AND c.longitude IS NOT NULL
+                     AND c.concert_id NOT IN (SELECT concert_id FROM favorites)
+                     AND (c.artist IS NULL OR LOWER(c.artist) NOT IN
+                          (SELECT LOWER(artist) FROM favorites WHERE artist IS NOT NULL))
+                   ORDER BY LOWER(COALESCE(c.artist, c.name)), distance, c.start_date
+               )
+               SELECT n.concert_id, n.name, n.artist, n.genre,
+                      to_char(n.start_date, 'YYYY-MM-DD') AS start_date,
+                      to_char(n.start_local_time, 'HH24:MI') AS start_local_time,
+                      n.venue_name, n.city, n.latitude, n.longitude,
+                      n.price_min, n.price_max, n.currency, n.url, n.image_url,
+                      taste.based_on
+               FROM taste
+               LEFT JOIN nearest n ON TRUE
+               ORDER BY n.distance
+               LIMIT %(limit)s""",
+            {"model": config.EMBEDDING_MODEL, "user_id": user_id, "limit": RECOMMEND_LIMIT},
+        ).fetchall()
+    # Siempre hay al menos una fila (la de taste): sin recomendaciones, con concert_id NULL.
+    based_on = rows[0]["based_on"] if rows else 0
+    return {
+        "basedOn": based_on,
+        "concerts": [_public_concert(row) for row in rows if row["concert_id"] is not None],
+    }
 
 
 def list_genres() -> list[str]:
