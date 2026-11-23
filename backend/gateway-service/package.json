@@ -17,7 +17,9 @@
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "nodemailer": "^10.6.0",
-    "pg": "^8.11.5"
+    "pg": "^8.11.5",
+    "swagger-ui-express": "^5.0.1",
+    "yaml": "^2.6.1"
   },
   "devDependencies": {
     "supertest": "^7.3.1"

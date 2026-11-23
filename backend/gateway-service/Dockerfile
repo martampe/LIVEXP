@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
+COPY openapi.yaml ./
 COPY src ./src
 COPY scripts ./scripts
 

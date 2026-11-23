@@ -44,6 +44,17 @@ db/init.sql                database schema
 4. Load the data (see [Data](#data)): `npm run tm:import`, then `npm run ai:embed` and `npm run stats:sync`.
 5. Open `http://localhost:5500/asset/index.html`.
 
+## API documentation (OpenAPI)
+
+- **Gateway** (the public REST API): OpenAPI 3.0 document in
+  [`backend/gateway-service/openapi.yaml`](backend/gateway-service/openapi.yaml), written by hand because
+  Express does not generate it. Swagger UI at `/api/v1/docs` and the JSON document at `/api/v1/openapi.json`
+  (`http://localhost:3000/...` in local, `http://localhost:8080/...` with Docker). To try the protected
+  routes, log in, copy the `token` and paste it in **Authorize**.
+- **AI service** and **statistics service** (internal, FastAPI): FastAPI generates their OpenAPI document from
+  the Pydantic models. Swagger UI at `http://localhost:8000/docs` and `http://localhost:8001/docs` when they
+  run locally (with Docker they are not published).
+
 ## Docker (local)
 
 Runs the database, the API, the AI service, the statistics service and the web app in their own containers
