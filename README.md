@@ -37,16 +37,18 @@ db/init.sql                database schema
 
 ## Getting started
 
-1. Create the database in PostgreSQL and apply `db/init.sql`.
+1. Create the database in PostgreSQL. It needs the [pgvector](https://github.com/pgvector/pgvector)
+   extension installed (the Docker image already includes it).
 2. Copy `backend/gateway-service/.env.example` as `backend/gateway-service/.env` and fill in the values.
    Do the same with `backend/python-service/.env.example` (the chatbot needs `GEMINI_API_KEY`,
-   from https://aistudio.google.com/apikey) and `backend/stats-service/.env.example` (database only:
-   the INE API needs no key).
+   from https://aistudio.google.com/apikey, and the Wikidata sync needs `WIKIDATA_USER_AGENT`) and
+   `backend/stats-service/.env.example` (database only: the INE API needs no key).
 3. From the root folder (needs Node.js and [uv](https://docs.astral.sh/uv/) for the Python services):
    ```
-   npm run setup   # install dependencies (first time only)
-   npm run dev     # API (3000) + AI service (8000) + statistics service (8001) + frontend (5500)
-   npm test        # tests
+   npm run setup     # install dependencies (first time only)
+   npm run db:init   # apply db/init.sql with the connection in the gateway's .env (safe to repeat)
+   npm run dev       # API (3000) + AI service (8000) + statistics service (8001) + frontend (5500)
+   npm test          # tests
    ```
 4. Load the data (see [Data](#data)): `npm run tm:import`, then `npm run ai:artists`, `npm run ai:embed` and
    `npm run stats:sync`.

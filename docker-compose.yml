@@ -1,9 +1,10 @@
 # LIVEXP en Docker (solo local).
-#   docker compose up -d --build     → arranca BD + API + servicio de IA + web
+#   docker compose up -d --build     → arranca BD + API + servicio de IA + servicio de estadísticas + web
 #   http://localhost:8080            → la app
 # Los puertos no chocan con otros proyectos: web 8080, BD 5433 (solo accesible desde este equipo).
 # La API no se publica: el navegador la usa a través de nginx (/api → api:3000).
 # El servicio de IA (ai:8000) tampoco: solo lo llama la API.
+# Ni el de estadísticas (stats:8000): lo llaman la API y el servicio de IA.
 name: livexp
 
 services:
