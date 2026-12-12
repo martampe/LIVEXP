@@ -1,6 +1,8 @@
 # LIVEXP
 
-Concert finder with an interactive map. Work in progress; for now it includes:
+Concert finder for Spain with an interactive map, an AI search assistant and trip planning data.
+
+Features:
 
 - User registration, login and logout (JWT); the map and the API require being logged in.
 - "Remember me" (30-day session kept after closing the browser; otherwise 8 h and only for that tab).
@@ -28,12 +30,22 @@ Concert finder with an interactive map. Work in progress; for now it includes:
 ## Structure
 
 ```
-backend/gateway-service/   API Gateway (Node.js + Express)
-backend/python-service/    AI service: search chatbot and embeddings (FastAPI + Gemini)
-backend/stats-service/     Statistics service: INE hotel statistics (FastAPI)
-frontend/                  SPA (HTML + JS)
-db/init.sql                database schema
+presentation/                  final presentation
+src/                           full source code of the application
+  backend/gateway-service/     API Gateway (Node.js + Express)
+  backend/python-service/      AI service: search chatbot and embeddings (FastAPI + Gemini)
+  backend/stats-service/       Statistics service: INE hotel statistics (FastAPI)
+  frontend/                    SPA (HTML + JS)
+  db/init.sql                  database schema
+  docker/                      nginx configuration for the web container
+  docker-compose.yml           all services in Docker
+  package.json                 scripts to install, run and test everything locally
 ```
+
+All the commands below are run from the `src/` folder, and the paths are relative to it.
+
+There are two ways to run the project: [locally](#getting-started) (Node.js, uv and PostgreSQL) or with
+[Docker](#docker-local), which only needs Docker. Both need the `.env` files of step 2 below.
 
 ## Getting started
 
@@ -43,8 +55,9 @@ db/init.sql                database schema
    Do the same with `backend/python-service/.env.example` (the chatbot needs `GEMINI_API_KEY`,
    from https://aistudio.google.com/apikey, and the Wikidata sync needs `WIKIDATA_USER_AGENT`) and
    `backend/stats-service/.env.example` (database only: the INE API needs no key).
-3. From the root folder (needs Node.js and [uv](https://docs.astral.sh/uv/) for the Python services):
+3. From the `src/` folder (needs Node.js and [uv](https://docs.astral.sh/uv/) for the Python services):
    ```
+   cd src
    npm run setup     # install dependencies (first time only)
    npm run db:init   # apply db/init.sql with the connection in the gateway's .env (safe to repeat)
    npm run dev       # API (3000) + AI service (8000) + statistics service (8001) + frontend (5500)
@@ -57,7 +70,7 @@ db/init.sql                database schema
 ## API documentation (OpenAPI)
 
 - **Gateway** (the public REST API): OpenAPI 3.0 document in
-  [`backend/gateway-service/openapi.yaml`](backend/gateway-service/openapi.yaml), written by hand because
+  [`backend/gateway-service/openapi.yaml`](src/backend/gateway-service/openapi.yaml), written by hand because
   Express does not generate it. Swagger UI at `/api/v1/docs` and the JSON document at `/api/v1/openapi.json`
   (`http://localhost:3000/...` in local, `http://localhost:8080/...` with Docker). To try the protected
   routes, log in, copy the `token` and paste it in **Authorize**.
@@ -68,9 +81,10 @@ db/init.sql                database schema
 ## Docker (local)
 
 Runs the database, the API, the AI service, the statistics service and the web app in their own containers
-(project `livexp`):
+(project `livexp`). Create the `.env` files first (step 2 of [Getting started](#getting-started)).
 
 ```
+cd src
 docker compose up -d --build                                  # start (the first time it creates the schema)
 docker compose exec api node scripts/ticketmaster-import.js   # import concerts
 docker compose exec ai python -m app.core.wikidata            # artist data from Wikidata
