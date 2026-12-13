@@ -45,7 +45,76 @@ src/                           full source code of the application
 All the commands below are run from the `src/` folder, and the paths are relative to it.
 
 There are two ways to run the project: [locally](#getting-started) (Node.js, uv and PostgreSQL) or with
-[Docker](#docker-local), which only needs Docker. Both need the `.env` files of step 2 below.
+[Docker](#docker-local), which only needs Docker. Both need the `.env` files described in
+[Environment variables and API keys](#environment-variables-and-api-keys).
+
+## Required software
+
+To run it locally:
+
+- [Node.js](https://nodejs.org/) 24 (with npm): API Gateway and the scripts in `package.json`.
+- [Python](https://www.python.org/) 3.13 or newer and [uv](https://docs.astral.sh/uv/): AI and statistics
+  services (uv installs Python 3.13 by itself if it is missing).
+- [PostgreSQL](https://www.postgresql.org/) with the [pgvector](https://github.com/pgvector/pgvector)
+  extension.
+
+To run it with Docker, only [Docker](https://docs.docker.com/get-docker/) with Docker Compose (Docker
+Desktop on Windows and macOS).
+
+## Environment variables and API keys
+
+Each backend service reads its own `.env` file. Copy each `.env.example` as `.env` in the same folder and
+fill in the values (`.env` files are ignored by git and must never be committed).
+
+### External services and keys
+
+| Service | Used for | Key / setting | Where to get it | Needed? |
+|---|---|---|---|---|
+| Ticketmaster Discovery API | Importing concerts | `TICKETMASTER_API_KEY` (gateway) | Create an app at https://developer.ticketmaster.com/ and copy its *Consumer Key* | Yes (without it there are no concerts) |
+| Google Gemini API | AI assistant, embeddings, recommendations | `GEMINI_API_KEY` (AI service) | https://aistudio.google.com/apikey (the free tier is enough) | Yes for the assistant and semantic search; the map works without it |
+| Wikidata (SPARQL + API) | Artist data | `WIKIDATA_USER_AGENT` (AI service) | No key: just a User-Agent with your contact, e.g. `LIVEXP/1.0 (you@example.com)` ([policy](https://meta.wikimedia.org/wiki/User-Agent_policy)); without it Wikimedia answers 403 | Yes for `ai:artists` |
+| INE API | Hotel statistics | — | Public, no key | — |
+| SMTP server | "Forgot password?" emails | `SMTP_*` (gateway) | Any SMTP account (e.g. Gmail with an app password) | Optional: if `SMTP_HOST` is empty, the reset link is printed in the API log |
+| PostgreSQL + pgvector | Database | `DB_*` | Local install, or the `db` container with Docker | Yes |
+
+### `backend/gateway-service/.env` (API Gateway)
+
+| Variable | Required | Default / example | Description |
+|---|---|---|---|
+| `JWT_SECRET` | **Yes** | — | Secret to sign the session tokens. Generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `TICKETMASTER_API_KEY` | **Yes** | — | Ticketmaster Consumer Key (see above) |
+| `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME` | **Yes** (local) | `postgres`, —, `localhost`, `5432`, `livehub` | PostgreSQL connection. Ignored with Docker (set in `docker-compose.yml`) |
+| `PORT` | No | `3000` | Port of the API |
+| `JWT_EXPIRES_IN` / `JWT_REMEMBER_EXPIRES_IN` | No | `8h` / `30d` | Session length without and with "Remember me" |
+| `CORS_ORIGIN` | No | `*` | Allowed origin for the frontend |
+| `APP_URL` | No | `http://localhost:5500/asset/index.html` | Web app address used in the password reset link (Docker sets it) |
+| `PASSWORD_RESET_TTL_MINUTES` | No | `60` | Validity of the reset link |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | No | empty, `587`, … | SMTP server for the reset emails |
+| `AI_SERVICE_URL` | No | `http://127.0.0.1:8000` | AI service address (Docker sets it) |
+| `STATS_SERVICE_URL` | No | `http://127.0.0.1:8001` | Statistics service address (Docker sets it) |
+
+### `backend/python-service/.env` (AI service)
+
+| Variable | Required | Default / example | Description |
+|---|---|---|---|
+| `GEMINI_API_KEY` | **Yes** | — | Gemini API key (see above) |
+| `WIKIDATA_USER_AGENT` | **Yes** for `ai:artists` | — | User-Agent with your contact for Wikidata |
+| `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME` | **Yes** (local) | same as the gateway | Same database as the gateway. Ignored with Docker |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Chat model of the assistant |
+| `GEMINI_EMBEDDING_MODEL` | No | `gemini-embedding-001` | Embedding model (must give 768 dimensions, see `db/init.sql`) |
+| `GEMINI_TIMEOUT_S`, `WIKIDATA_TIMEOUT_S`, `STATS_TIMEOUT_S` | No | `30`, `20`, `10` | Timeouts in seconds |
+| `STATS_SERVICE_URL` | No | `http://127.0.0.1:8001` | Statistics service address (Docker sets it) |
+| `APP_TIMEZONE` | No | `Europe/Madrid` | Time zone used to understand "this weekend", "this month"… |
+
+### `backend/stats-service/.env` (statistics service)
+
+Only the database connection (`DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_NAME`), needed only when
+running locally; with Docker this file is not needed. Optional: `INE_API_URL`
+(default `https://servicios.ine.es/wstempus/js/ES`) and `INE_TIMEOUT_S` (default `60`).
+
+With Docker, the gateway `.env` is required (`JWT_SECRET` and `TICKETMASTER_API_KEY`) and the AI service
+`.env` is optional (without it everything starts, but the assistant answers with an error); the database
+settings in them are overridden by `docker-compose.yml`.
 
 ## Getting started
 
@@ -54,7 +123,8 @@ There are two ways to run the project: [locally](#getting-started) (Node.js, uv 
 2. Copy `backend/gateway-service/.env.example` as `backend/gateway-service/.env` and fill in the values.
    Do the same with `backend/python-service/.env.example` (the chatbot needs `GEMINI_API_KEY`,
    from https://aistudio.google.com/apikey, and the Wikidata sync needs `WIKIDATA_USER_AGENT`) and
-   `backend/stats-service/.env.example` (database only: the INE API needs no key).
+   `backend/stats-service/.env.example` (database only: the INE API needs no key). See
+   [Environment variables and API keys](#environment-variables-and-api-keys) for every variable.
 3. From the `src/` folder (needs Node.js and [uv](https://docs.astral.sh/uv/) for the Python services):
    ```
    cd src
